@@ -298,14 +298,26 @@ class Do:
             m, so = re.match(r'(\d+)/(\d+)/(\d+)', r.get('eventonly') or ''), int(r.get('show_in_handbook') or 0)
             self.xep('tuong:' + h, q, (1, int(m[1]) * 372 + int(m[2]) * 31 + int(m[3]), h) if m else (0, -so, h) if so > 148 or q <= 40 else (2, 0, h))
 
+    _GIONG_RE = re.compile(r'_(show_?\d+|talk(?:_\d+)?|attack(?:_\d+)?|skill\d+(?:_\d+)?)$')
+    _GIONG_GR = re.compile(r'^(.*?)_?(show_?\d+|talk(?:_\d+)?|attack(?:_\d+)?|skill\d+(?:_\d+)?)$')
+
     def giong_tuong(self, v, skin=False):
         """skin=False: giọng của tướng; skin=True: {đuôi tệp: giọng} của các trang phục."""
         o, S = [], {}
         for n in sorted(set(self.nhac) | set(self.loi)) if v else ():
-            if n.startswith(v + '_') and re.search(r'_(show_?\d+|talk(_\d+)?)$', n):
-                d, duoi = re.match(r'^(.*?)_?(show_?\d+|talk(?:_\d+)?)$', n[len(v) + 1:]).groups()[:2]
-                x = ('talk' in duoi, n, 'Trong trận' if 'talk' in duoi else 'Câu ' + re.sub(r'\D', '', duoi))
-                (S.setdefault(d, []) if d else o).append(x)
+            if n.startswith(v + '_') and self._GIONG_RE.search(n):
+                d, duoi = self._GIONG_GR.match(n[len(v) + 1:]).groups()[:2]
+                if 'show' in duoi:
+                    xep, ten = 0, 'Câu ' + re.sub(r'\D', '', duoi)
+                elif 'talk' in duoi:
+                    xep, ten = 1, 'Trong trận'
+                elif 'attack' in duoi:
+                    so = duoi.split('_')[-1] if '_' in duoi else ''
+                    xep, ten = 2, 'Công thường' + (' ' + so if so else '')
+                else:
+                    so = duoi.split('_')[-1] if '_' in duoi else ''
+                    xep, ten = 3, 'Kỹ năng' + (' ' + so if so else '')
+                (S.setdefault(d, []) if d else o).append((xep, n, ten))
         ra = lambda L: [self.giong(n, t) for _, n, t in sorted(L)]
         return {d: ra(L) for d, L in S.items()} if skin else ra(o)
 
@@ -664,7 +676,7 @@ class Do:
             if re.match(r'BaoWu/lihui/', p) and n not in tu and n not in self.dung_tep:
                 o.append(['tex', p])
         for n, p in self.nhac.items():
-            if re.search(r'audio_(fight_hero_talk|beauty_hero)/|^yaoling/', p) and n not in tu and n not in self.dung_tep:
+            if re.search(r'audio_(fight_hero_talk|fight_hero_skill|fight_hero_beauty|beauty_hero)/|^yaoling/', p) and n not in tu and n not in self.dung_tep:
                 v = re.sub(r'_(show_?\d+|talk(_\d+)?|\d+)$', '', n)
                 if v not in tu and not any(x in tu for x in ('fight_' + v, 'beauty_' + v)):
                     o.append(['nhac', p])

@@ -220,8 +220,7 @@ def cap_nhat(k=None, goc=None, ngay=None, ngay_goc=None, bat_buoc=False):
         bao('Không có gì mới', False)
         return []
     bao('Đang đọc dữ liệu mới')
-    h, raw = k.cau_hinh()
-    T = kho.bang(raw)
+    h, T = k.cau_hinh_gop()
     R = rieng()
     tep = {b: sorted(k.goi(b)) for b in GOI[1:]}
     d = phathien.Do(T, R, tep, tl)

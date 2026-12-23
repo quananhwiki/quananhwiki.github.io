@@ -296,24 +296,22 @@ class Kho:
                             continue
         return t[u]
 
-    def cau_hinh(self):
-        """(mã bản, nội dung) của tệp cấu hình đang chạy trên máy chủ."""
+    def _cau_hinh_dt(self):
+        """(mã, raw) cấu hình bản điện thoại."""
+        f = next(k for k in self.ke_khai() if k.startswith('assets/Config/native/'))
+        h = self.ke_khai()[f][:5]
+        p = '%s/cauhinh/%s.bin' % (self.dir, h)
+        if os.path.exists(p):
+            with open(p, 'rb') as g:
+                return h, g.read()
+        raw = self.lay('%s%d/hotupdateRes/%s' % (DT_URL, self.dt, f), 90)
+        ghi(p, raw)
+        return h, raw
+
+    def _cau_hinh_web(self):
+        """(mã, raw) cấu hình bản web."""
         v = self.vers['Config']
         d = json.loads(self.lay('%sassets/Config/config.%s.json' % (self.root, v), 60).decode('utf-8'))
-        f = next(k for k in self.ke_khai() if k.startswith('assets/Config/native/'))
-        url = '%s%d/hotupdateRes/%s' % (DT_URL, self.dt, f)
-        web = '%sassets/Config/config.%s.json' % (self.root, v)
-        if luc_dang(url) > luc_dang(web):                                     # bên nào đưa lên sau thì dùng bên đó
-            h = self.ke_khai()[f][:5]
-            p = '%s/cauhinh/%s.bin' % (self.dir, h)
-            if os.path.exists(p):
-                with open(p, 'rb') as g:
-                    return h, g.read()
-            raw = self.lay(url, 90)
-            if 'Skill_SkillTable' not in bang(raw):
-                raise RuntimeError('Không đọc được tệp cấu hình của bản điện thoại.')
-            ghi(p, raw)
-            return h, raw
         nat = d['versions']['native']
         for k, h in zip(nat[::2], nat[1::2]):
             u = decode_uuid(d['uuids'][k]) if isinstance(k, int) else k
@@ -322,10 +320,41 @@ class Kho:
                 with open(p, 'rb') as f:
                     return h, f.read()
             raw = self.lay('%sassets/Config/native/%s/%s.%s.bin' % (self.root, u[:2], u, h), 90)
-            if raw[:1] != b'<' and 'Skill_SkillTable' in bang(raw):
+            if raw[:1] != b'<':
                 ghi(p, raw)
                 return h, raw
-        raise RuntimeError('Không đọc được tệp cấu hình của game.')
+        raise RuntimeError('Không đọc được tệp cấu hình bản web.')
+
+    def cau_hinh(self):
+        """(mã bản, nội dung) của tệp cấu hình đang chạy trên máy chủ."""
+        f = next(k for k in self.ke_khai() if k.startswith('assets/Config/native/'))
+        url = '%s%d/hotupdateRes/%s' % (DT_URL, self.dt, f)
+        web = '%sassets/Config/config.%s.json' % (self.root, self.vers['Config'])
+        if luc_dang(url) > luc_dang(web):
+            h, raw = self._cau_hinh_dt()
+            if 'Skill_SkillTable' not in bang(raw):
+                raise RuntimeError('Không đọc được tệp cấu hình của bản điện thoại.')
+            return h, raw
+        h, raw = self._cau_hinh_web()
+        if 'Skill_SkillTable' not in bang(raw):
+            raise RuntimeError('Không đọc được tệp cấu hình của game.')
+        return h, raw
+
+    def cau_hinh_gop(self):
+        """Config ghép: Android làm gốc, web bổ sung. Mỗi bảng lấy bên nào nhiều dòng hơn. Trả về (mã, {bảng: csv})."""
+        h, raw_dt = self._cau_hinh_dt()
+        T = bang(raw_dt)
+        if 'Skill_SkillTable' not in T:
+            raise RuntimeError('Không đọc được tệp cấu hình của bản điện thoại.')
+        try:
+            _, raw_w = self._cau_hinh_web()
+            Tw = bang(raw_w)
+            for bk, bv in Tw.items():
+                if bk not in T or bv.count('\n') > T[bk].count('\n'):
+                    T[bk] = bv
+        except Exception:
+            pass
+        return h, T
 
     def tai(self, b, duong, loai):
         """Tải một tệp gốc, trả về đường dẫn trên máy; None nếu game không có."""
