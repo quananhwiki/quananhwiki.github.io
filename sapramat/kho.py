@@ -19,9 +19,9 @@ sys.path.insert(0, os.path.dirname(GOC))
 from modules.hero_art import ROOT_URL, UA, VER_HINT, _get, _text, decode_uuid  # noqa: E402
 
 DL = os.path.join(GOC, 'du_lieu')
-# kho cập nhật của app iOS/Android: thường có bản mới trước bản web. Chỉ lấy bảng dữ liệu và giọng nói (để dạng thường); hình ở đây bị nhà phát hành che nên vẫn lấy hình của bản web
 DT_URL, DT_HINT = 'https://cdn-t023.playserver.vn/card2-update-vi/1.0.0.', 186
 LOAI = {'cc.Texture2D': ('png', 'jpg'), 'cc.Asset': ('atlas',), 'sp.SkeletonData': ('bin',), 'cc.AudioClip': ('mp3',)}
+import zlib as _zlib
 
 
 def ghi(p, b):
@@ -58,6 +58,45 @@ def bang(raw):
 
 def hang(T, ten):
     return [r for r in csv.DictReader(io.StringIO(T.get(ten, ''))) if (next(iter(r.values())) or '')[:1].isdigit()]
+
+
+def giai_bp(raw):
+    """Bỏ lớp che beeplay của nhà phát hành: trả về bytes ảnh chuẩn (PNG/JPG) hoặc None."""
+    if not raw or raw[:7] != b'beeplay':
+        return raw
+    d = raw[7:]
+    if d[:8] == b'\x89PNG\r\n\x1a\n':
+        w_fix = bytes(b ^ 0x44 for b in d[16:20])
+        h_fix = bytes(b ^ 0x44 for b in d[20:24])
+        ihdr = d[12:16] + w_fix + h_fix + d[24:29]
+        crc = struct.pack('>I', _zlib.crc32(ihdr) & 0xffffffff)
+        return d[:16] + w_fix + h_fix + d[24:29] + crc + d[33:]
+    if d[:4] == b'\x13\xab\xa1\x5c':
+        return _giai_astc(d)
+    return None
+
+
+def _giai_astc(d):
+    """ASTC -> PNG bytes."""
+    try:
+        import astc_encoder as ae
+        from PIL import Image
+    except ImportError:
+        return None
+    bx, by = d[4], d[5]
+    w = d[7] | d[8] << 8 | d[9] << 16
+    h = d[10] | d[11] << 8 | d[12] << 16
+    if w < 1 or h < 1 or w > 8192 or h > 8192:
+        return None
+    cfg = ae.ASTCConfig(ae.ASTCProfile.LDR_SRGB, bx, by)
+    ctx = ae.ASTCContext(cfg)
+    R, G, B, A = ae.ASTCSwizzleComponentSelector.R, ae.ASTCSwizzleComponentSelector.G, ae.ASTCSwizzleComponentSelector.B, ae.ASTCSwizzleComponentSelector.A
+    out = ae.ASTCImage(ae.ASTCType.U8, w, h, 1)
+    ctx.decompress(d[16:], out, ae.ASTCSwizzle(R, G, B, A))
+    im = Image.frombytes('RGBA', (w, h), bytes(out.data))
+    buf = io.BytesIO()
+    im.save(buf, 'PNG')
+    return buf.getvalue()
 
 
 def lay_ben(url, cho=20):
@@ -127,7 +166,7 @@ class Kho:
         d = doc(p)
         if d is None:
             a = json.loads(self.lay('%s%d/hotupdateRes/project.manifest' % (DT_URL, self.dt), 60).decode('utf-8'))['assets']
-            d = {k: v['md5'] for k, v in a.items() if k.startswith(('assets/Config/', 'assets/Music/'))}
+            d = {k: v['md5'] for k, v in a.items()}
             ghi(p, json.dumps(d))
         return d
 
@@ -165,7 +204,36 @@ class Kho:
             if b == 'Music':
                 self.cua_dt = {k: v for k, v in self.nhac_dt().items() if k not in self.goi_[b]}
                 self.goi_[b].update(self.cua_dt)
+            else:
+                dt = self._goi_dt(b)
+                them = {k: v for k, v in dt.items() if k not in self.goi_[b]}
+                if them:
+                    self.cua_dt.update(them)
+                    self.goi_[b].update(them)
         return self.goi_[b]
+
+    def _goi_dt(self, b):
+        """Danh mục gói b từ kho điện thoại: {(đường dẫn, loại): (uuid, md5[:5])}."""
+        p = '%s/goi/dt.%s.%d.json' % (self.dir, b, self.dt)
+        d = doc(p)
+        if d is None:
+            try:
+                raw = self.lay('%s%d/hotupdateRes/assets/%s/config.json' % (DT_URL, self.dt, b), 60)
+            except Exception:
+                return {}
+            d = json.loads(raw.decode('utf-8'))
+            ghi(p, raw)
+        m, o = self.ke_khai(), {}
+        for k, x in d['paths'].items():
+            u = decode_uuid(d['uuids'][int(k)])
+            t = d['types'][x[1]]
+            exts = list(LOAI.get(t, ())) + (['astc'] if t == 'cc.Texture2D' else [])
+            for e in exts:
+                h = m.get('assets/%s/native/%s/%s.%s' % (b, u[:2], u, e))
+                if h:
+                    o[(x[0].strip(), t)] = (u, h[:5])
+                    break
+        return o
 
     def khung(self, b, duong):
         """Hình nhỏ mà game xếp chung trong một tấm lớn (khung bậc, biểu tượng...) -> ảnh đã cắt ra; None nếu không có."""
@@ -208,6 +276,24 @@ class Kho:
                 except urllib.error.HTTPError:
                     if e == 'jpg':
                         raise
+            if u not in t or (t[u][:7] == b'beeplay'):
+                raw = t.get(u, b'')
+                if raw[:7] == b'beeplay':
+                    d = giai_bp(raw)
+                    if d:
+                        t[u] = d
+                        return t[u]
+                for e in ('astc', 'png', 'jpg'):
+                    md5 = self.ke_khai().get('assets/%s/native/%s/%s.%s' % (b, u[:2], u, e))
+                    if md5:
+                        try:
+                            raw = self.lay('%s%d/hotupdateRes/assets/%s/native/%s/%s.%s' % (DT_URL, self.dt, b, u[:2], u, e), 60)
+                            d = giai_bp(raw) if raw[:7] == b'beeplay' else raw
+                            if d and d[:1] != b'<':
+                                t[u] = d
+                                break
+                        except Exception:
+                            continue
         return t[u]
 
     def cau_hinh(self):
@@ -250,14 +336,31 @@ class Kho:
             p = '%s/goc/%s.%s.%s' % (self.dir, hit[0], hit[1], e)
             if os.path.exists(p):
                 return p
+        tu_dt = (duong, loai) in self.cua_dt
         loi = None
-        for e in LOAI[loai]:
+        exts_web = list(LOAI[loai])
+        exts_dt = list(LOAI[loai]) + (['astc'] if loai == 'cc.Texture2D' else [])
+        nguon = []
+        if not tu_dt:
+            nguon += [('web', e) for e in exts_web]
+        nguon += [('dt', e) for e in exts_dt]
+        for src, e in nguon:
             try:
-                raw = self.lay('%s%d/hotupdateRes/assets/%s/native/%s/%s.%s' % (DT_URL, self.dt, b, hit[0][:2], hit[0], e) if b == 'Music' and (duong, loai) in self.cua_dt else
-                               '%sassets/%s/native/%s/%s.%s.%s' % (self.root, b, hit[0][:2], hit[0], hit[1], e), 40)
+                if src == 'dt':
+                    md5 = self.ke_khai().get('assets/%s/native/%s/%s.%s' % (b, hit[0][:2], hit[0], e))
+                    if not md5:
+                        continue
+                    raw = self.lay('%s%d/hotupdateRes/assets/%s/native/%s/%s.%s' % (DT_URL, self.dt, b, hit[0][:2], hit[0], e), 40)
+                else:
+                    raw = self.lay('%sassets/%s/native/%s/%s.%s.%s' % (self.root, b, hit[0][:2], hit[0], hit[1], e), 40)
             except Exception as x:
                 loi = x
                 continue
+            if raw[:7] == b'beeplay':
+                raw = giai_bp(raw)
+                if not raw:
+                    continue
+                e = 'png'
             if raw[:1] != b'<' and len(raw) > 20:
                 p = '%s/goc/%s.%s.%s' % (self.dir, hit[0], hit[1], e)
                 ghi(p, raw)
