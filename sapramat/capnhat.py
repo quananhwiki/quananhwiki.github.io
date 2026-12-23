@@ -1,0 +1,369 @@
+# -*- coding: utf-8 -*-
+"""Một lần cập nhật: xem game có bản mới không -> dò món chưa ra mắt -> tải hình, giọng -> ghi trang.json và nhật ký thay đổi."""
+import argparse
+import glob
+import hashlib
+import json
+import os
+import shutil
+import sys
+import time
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+
+import kho
+import mohinh
+import phathien
+import tailieu
+
+GOI = ('Config', 'comBundle', 'Spine', 'Music', 'YaoLing', 'JadeSeal')
+TT = kho.DL + '/trangthai.json'
+SO = kho.DL + '/so.json'
+TRANG = kho.DL + '/trang.json'
+MEDIA = kho.DL + '/media'
+
+
+def bao(viec, dang=True, loi=''):
+    d = kho.doc(TT, {}) or {}
+    d.update(viec=viec, dang=dang, loi=loi, luc=int(time.time()))
+    if not dang and not loi:
+        d['xong'] = int(time.time())
+    kho.ghi(TT, json.dumps(d, ensure_ascii=False))
+
+
+def ma_nguon():
+    h = hashlib.md5()
+    for f in sorted(glob.glob(kho.GOC + '/*.py')) + [kho.GOC + '/ten_rieng.json']:
+        if os.path.basename(f) not in ('maychu.py', 'xuat.py', 'dong_goi.py', 'dat_mat_khau.py'):
+            h.update(open(f, 'rb').read())
+    return h.hexdigest()[:8]
+
+
+def rieng():
+    d = kho.doc(kho.GOC + '/ten_rieng.json', {}) or {}
+    return {k: v for k, v in d.items() if isinstance(v, dict)}
+
+
+# ---- hình
+def cat(im, dau=0.0):
+    """Bỏ phần trống và các chấm lẻ nằm xa hình chính."""
+    import numpy as np
+    if dau:
+        im = im.crop((0, int(im.size[1] * dau), *im.size))
+    a = np.asarray(im)[..., 3] > 40
+    if not a.any():
+        return im
+
+    def lon(v, w):
+        ix = np.flatnonzero(v)
+        g = np.split(ix, np.flatnonzero(np.diff(ix) > 25) + 1)
+        return max(g, key=lambda q: w[q].sum())
+    x = lon(a.any(0), a.sum(0))
+    b = a[:, x[0]:x[-1] + 1]
+    y = lon(b.any(1), b.sum(1))
+    return im.crop((int(x[0]), int(y[0]), int(x[-1]) + 1, int(y[-1]) + 1))
+
+
+def ve(viec):
+    """Chạy ở tiến trình riêng: vẽ một mô hình ra ảnh webp."""
+    from PIL import Image
+    tep, ra, cao, dau = viec
+    tam = ra + '.png'
+    try:
+        mohinh.render(tep, tam, cao)
+        im = cat(Image.open(tam).convert('RGBA'), dau)
+        im.thumbnail((760, 760))
+        im.save(ra + '.tmp', 'WEBP', quality=86)
+        os.replace(ra + '.tmp', ra)
+        return None
+    except Exception as e:
+        return repr(e)[:160]
+    finally:
+        if os.path.exists(tam):
+            os.remove(tam)
+
+
+NEN = 'Activity:TotemNew/_ResStatic/Texture/bifangzhaohuan_bg'                # ảnh nền đầu trang
+# khung và nền theo phẩm chất, đúng như mã của game chọn (ItemUtils.getItemQualityImgUrl, HeroUtils.getCampBg); phẩm chất lạ thì game dùng khung 06
+KHUNG = {q: ['kh', 'Item/quality/TY_djkuang_0%d' % n] for q, n in ((0, 7), (1, 1), (2, 2), (3, 3), (4, 8), (5, 5), (8, 6), (9, 6), (10, 9))}
+NENBAC = {q: ['tex', 'Item/itemDetailIcon/TexTure/daojutips_%s' % n] for q, n in ((0, 0), (1, 1), (2, 2), (3, 3), (4, 4), (5, 5), (8, 'cai'), (9, 'cai'), (10, 7))}
+NENBV = {q: ['kh', 'Item/quality/Treasure/tjbaowu_%s-di' % n] for q, n in ((4, 'huang'), (5, 'hong'), (8, 'wushuang'))}
+NENPHE = {q: ['tex', 'Hero/Texture/HeroBagBg/%s_bg' % n] for q, n in ((41, 'wei'), (42, 'shu'), (43, 'wu'), (44, 'shen'), (45, 'mo'), (46, 'ling'), (47, 'ling'))}
+HUY = {q: ['kh', 'Zhenying/TextTexture/ZhenYing2/' + n] for q, n in ((41, 'zhenying-wei1'), (42, 'zhenying-shu1'), (43, 'zhenying-wu1'), (44, 'zhenying-shen1'), (45, 'zhenying-mo1'), (46, 'zhenying-ling1'), (47, 'zhenying_hun1'))}
+VO = dict(khung=KHUNG, nenbac=NENBAC, nenbv=NENBV, nenphe=NENPHE, huy=HUY)
+CAT = {'beauty_hun_daqiao_bscs': 0.305}                                  # tranh trang phục này có dải trang trí thừa phía trên
+
+
+def lay_tep(k, can):
+    """can: các [kiểu, tên] cần có -> {'kiểu:tên': tên tệp trong media}. Hình đã có thì dùng lại."""
+    from PIL import Image
+    os.makedirs(MEDIA, exist_ok=True)
+    sp = {p.split('/')[-1]: p for p, t in k.goi('Spine') if t == 'sp.SkeletonData'}
+    ra, vet, loi = {}, [], []
+
+    def mot(x):
+        kieu, n = x
+        khoa = kieu + ':' + n
+        try:
+            if kieu == 'nhac':
+                p = k.tai('Music', n, 'cc.AudioClip')
+                ten = os.path.basename(p)
+                if not os.path.exists(MEDIA + '/' + ten):
+                    shutil.copyfile(p, MEDIA + '/' + ten)
+                return khoa, ten, None
+            if kieu == 'tex':
+                b, duong = n.split(':', 1) if ':' in n else ('comBundle', n)
+                u, v = k.goi(b)[(duong, 'cc.Texture2D')]
+                ten = '%s.%s.webp' % (u, v)
+                if not os.path.exists(MEDIA + '/' + ten):
+                    im = Image.open(k.tai(b, duong, 'cc.Texture2D')).convert('RGBA')
+                    im = im.crop(im.getchannel('A').getbbox() or (0, 0, *im.size))
+                    im.thumbnail((1600, 1600) if n == NEN else (640, 640))
+                    im.save(MEDIA + '/' + ten + '.tmp', 'WEBP', quality=88)
+                    os.replace(MEDIA + '/' + ten + '.tmp', MEDIA + '/' + ten)
+                return khoa, ten, None
+            if kieu == 'kh':
+                ten = 'kh_%s.%s.webp' % (n.split('/')[-1], k.vers['comBundle'])
+                if not os.path.exists(MEDIA + '/' + ten):
+                    im = k.khung('comBundle', n)
+                    im.save(MEDIA + '/' + ten + '.tmp', 'WEBP', quality=90)
+                    os.replace(MEDIA + '/' + ten + '.tmp', MEDIA + '/' + ten)
+                return khoa, ten, None
+            if kieu == 'tl':
+                ten = 'tl_%s.webp' % n
+                if not os.path.exists(MEDIA + '/' + ten):
+                    im = Image.open(tailieu.KHO + '/anh/' + n).convert('RGB')
+                    im.thumbnail((900, 900))
+                    im.save(MEDIA + '/' + ten + '.tmp', 'WEBP', quality=84)
+                    os.replace(MEDIA + '/' + ten + '.tmp', MEDIA + '/' + ten)
+                return khoa, ten, None
+            p = sp[n]
+            u, v = k.goi('Spine')[(p, 'sp.SkeletonData')]
+            u2, v2 = k.goi('Spine').get((p, 'cc.Texture2D'), ('', ''))
+            ten = 'sp_%s.%s.%s.webp' % (n, v, v2)
+            if os.path.exists(MEDIA + '/' + ten):
+                return khoa, ten, None
+            return khoa, ten, ((k.tai('Spine', p, 'sp.SkeletonData'), k.tai('Spine', p, 'cc.Asset'), k.tai('Spine', p, 'cc.Texture2D')), MEDIA + '/' + ten, 1900 if n.startswith('fight_') else 1000, CAT.get(n, 0))
+        except Exception as e:
+            loi.append('%s: %s' % (khoa, repr(e)[:120]))
+            return khoa, None, None
+    with ThreadPoolExecutor(10) as ex:
+        for khoa, ten, v in ex.map(mot, can):
+            if v:
+                vet.append((khoa, ten, v))
+            elif ten:
+                ra[khoa] = ten
+    if vet:
+        bao('Đang vẽ %d mô hình' % len(vet))
+        with ProcessPoolExecutor(min(4, max(1, (os.cpu_count() or 2) // 2))) as ex:
+            for (khoa, ten, _), e in zip(vet, ex.map(ve, [v for _, _, v in vet])):
+                if e:
+                    loi.append(khoa + ': ' + e)
+                else:
+                    ra[khoa] = ten
+    return ra, loi
+
+
+# ---- so sánh
+def vet_the(t):
+    return dict(ten=t['ten'], nhan=t['nhan'], kn=hashlib.md5(json.dumps([[q['loai'], q['ten'], [b[1] for b in q['bac']]] for q in t['kynang'] if not q.get('tl')], ensure_ascii=False).encode()).hexdigest()[:10],
+                nk=sorted(q['loai'] for q in t['kynang'] if not q.get('tl')), h=[x['f'][1] for x in t['hinh']], g=[x['ten'] for x in t['giong'] if x['f']],
+                sk={x['id']: x['hien'] for x in t.get('skin', ())})
+
+
+def so_sanh(cu, moi):
+    """Hai bộ {khoá: thẻ/vết} -> danh sách thay đổi [khoá, tên, loại, việc]."""
+    o = []
+    for k, t in moi.items():
+        c = cu.get(k)
+        if c is None:
+            if not t['hien']:
+                o.append([k, t['ten'], t['loai'], 'Món mới'])
+            else:
+                o.append([k, t['ten'], t['loai'], 'Đã mở'])
+            continue
+        cu_sk = c['vet'].get('sk')
+        for x in t.get('skin', ()) if cu_sk is not None and c['hien'] else ():
+            if x['id'] not in cu_sk or x['hien'] and not cu_sk[x['id']]:
+                o.append([k, '%s (%s)' % (x['ten'], t['ten']), t['loai'], 'Trang phục ra mắt' if x['hien'] else 'Trang phục mới'])
+        if t['hien']:
+            if not c['hien']:
+                o.append([k, t['ten'], t['loai'], 'Đã mở'])
+            continue
+        v, w = vet_the(t), c['vet']
+        if v['ten'] != w['ten'] and not phathien.HAN.search(w['ten']):
+            o.append([k, t['ten'], t['loai'], 'Đổi tên (trước là %s)' % w['ten']])
+        if set(v['h']) - set(w['h']) and c.get('co_tep', True):
+            o.append([k, t['ten'], t['loai'], 'Có thêm hình'])
+        if set(v['g']) - set(w['g']) and c.get('co_tep', True):
+            o.append([k, t['ten'], t['loai'], 'Có thêm giọng nói'])
+        if v['kn'] != w['kn']:
+            them = [x for x in v['nk'] if x not in w['nk']]
+            o.append([k, t['ten'], t['loai'], 'Có thêm ' + ', '.join(them) if them else 'Đổi nội dung kỹ năng'])
+    return o
+
+
+def ten_vat_pham(T):
+    return {r['id']: phathien.chu(r['name']) for r in kho.hang(T, 'Item_ItemBase')}
+
+
+def cap_nhat(k=None, goc=None, ngay=None, ngay_goc=None, bat_buoc=False):
+    k = k or kho.Kho()
+    bao('Đang hỏi máy chủ game')
+    k.tim()
+    so = kho.doc(SO, {}) or {}
+    tl = tailieu.lay()
+    ban = {b: k.vers.get(b) for b in GOI}
+    ban['tailieu'] = tl.get('vet')
+    ngay = ngay or time.strftime('%Y-%m-%d')
+    code = ma_nguon()
+    if so and not bat_buoc and so.get('ban') == ban and so.get('code') == code and os.path.exists(TRANG):
+        bao('Không có gì mới', False)
+        return []
+    bao('Đang đọc dữ liệu mới')
+    h, raw = k.cau_hinh()
+    T = kho.bang(raw)
+    R = rieng()
+    tep = {b: sorted(k.goi(b)) for b in GOI[1:]}
+    d = phathien.Do(T, R, tep, tl)
+    the = d.tat_ca()
+    vp = ten_vat_pham(T)
+    if not the or not any(not t['hien'] for t in the.values()):
+        raise RuntimeError('Dữ liệu game đổi cấu trúc, chưa đọc được. Trang giữ bản cũ.')
+    ls, vua = so.get('lich_su', []), so.get('vua_mo', {})
+    cu, vpcu, lecu = so.get('the'), set(so.get('vp', [])), so.get('le')
+    if cu is None and goc:                                                # lần đầu: lấy bản cấu hình cũ làm mốc so sánh
+        T0 = kho.bang(open(goc, 'rb').read())
+        cu = {x: dict(hien=t['hien'], vet=vet_the(t), co_tep=False) for x, t in phathien.Do(T0, R, None, tl).tat_ca().items()}
+        vpcu = set(ten_vat_pham(T0))
+        for x in cu:
+            so.setdefault('dau', {})[x] = ngay_goc
+    le = d.le_tep()
+    doi = []
+    chi_ma = bool(so.get('code')) and so['code'] != code and so.get('ban') == ban         # chỉ sửa chương trình, game không đổi: không ghi nhật ký
+    if cu is not None and not chi_ma:
+        doi = so_sanh(cu, the)
+        vpm = sorted({vp[i] for i in vp if i not in vpcu and vp[i]}) if vpcu else []
+        lem = [x for x in le if lecu is not None and x not in lecu]
+        if doi or vpm or lem:
+            ls.insert(0, dict(ngay=ngay, ban=h, doi=doi, vatpham=vpm[:200], le=len(lem)))
+        for x, _, _, v in doi:
+            if v == 'Đã mở':
+                vua[x] = ngay
+    dau = so.setdefault('dau', {})
+    for x in the:
+        dau.setdefault(x, ngay)
+    thu_tu = {x: i for i, (x, _) in enumerate(phathien.LOAI)}
+    ds = sorted(the.values(), key=lambda t: (thu_tu.get(t['loai'], 99), t['tt']))
+    sk = {t['sukien'].lower(): t['khoa'] for t in ds if t['sukien']}
+    ve_, thay = [], set()
+    for _, tenve, s in d.ve():
+        if s.lower() not in thay:
+            thay.add(s.lower())
+            ve_.append([s, tenve, sk.get(s.lower())])
+    dau_ve = next((i for i, x in enumerate(ve_) if x[2] and not the[x[2]]['hien']), len(ve_))
+    ngay_ban = so.get('ngay_ban', ngay) if so.get('cauhinh') == h else ngay
+
+    def can_co(L):
+        o = []
+        for t in L:
+            for t in [t] + t.get('skin', []):
+                o += [x['f'] for x in t['hinh']] + [g['f'] for g in t['giong'] if g['f']] + [q['icon'] for q in t['kynang'] if q['icon']] + ([t['nen']] if t.get('nen') else [])
+        return o
+
+    def ghi_trang(m, loi):
+        F = lambda f: m.get(':'.join(f)) if f else None
+        L = []
+        for t in ds:
+            t = json.loads(json.dumps(t))
+            sk_ = t.get('skin', [])
+            ma_ = lambda x: {F(g['f']).split('.')[1] for g in x['giong'] if F(g['f'])}
+            for x_ in [x for x in sk_ if x['ten'].startswith('Trang phục chưa') and not x['hinh']]:    # bộ giọng lẻ dùng chung tệp với một trang phục đã có tên: chính là nó
+                c = next((y for y in sk_ if not y['ten'].startswith('Trang phục chưa') and ma_(y) & ma_(x_)), None)
+                if c:
+                    c['giong'] += [dict(g, ten=g['ten'] + ' (bản khác)') for g in x_['giong']]
+                    sk_.remove(x_)
+            for x_ in [t] + t.get('skin', []):
+                x_['hinh'] = [dict(f=F(x['f']), ten=x['ten']) for x in x_['hinh'] if F(x['f'])]
+                x_['giong'] = [dict(f=F(x['f']), ten=x['ten'], loi=x['loi']) for x in x_['giong'] if F(x['f']) or x['loi']]
+                bv, co_ = {}, set()                                          # hai tên tệp cùng một nội dung (mã bản giống nhau): giữ một, lấy lời nếu có
+                for g in x_['giong']:
+                    if g['f'] and g['f'].split('.')[1] in bv:
+                        c = bv[g['f'].split('.')[1]]
+                        c['loi'] = c['loi'] or g['loi']
+                        co_.add(id(g))
+                    elif g['f']:
+                        bv[g['f'].split('.')[1]] = g
+                x_['giong'] = [g for g in x_['giong'] if id(g) not in co_]
+                nguyen = {g['ten'] for g in x_['giong']}
+                for g in x_['giong']:
+                    if g['ten'].endswith(' (bản khác)') and g['ten'][:-11] not in nguyen:
+                        g['ten'] = g['ten'][:-11]
+                for q in x_['kynang']:
+                    q['icon'] = F(q['icon'])
+                if x_.get('nen'):
+                    x_['nen'] = F(x_['nen'])
+            t.update(dau=dau[t['khoa']], mo=vua.get(t['khoa']) if t['hien'] else None)
+            L.append(t)
+        kho.ghi(TRANG, json.dumps(dict(ngay=ngay_ban, ban=h, tao=int(time.time()), nen=F(['tex', NEN]), vo={a: {q: F(f) for q, f in b.items() if F(f)} for a, b in VO.items()}, loai=[list(x) for x in phathien.LOAI], the=L, ve=ve_[dau_ve:], lich_su=ls[:60],
+                                       le=[dict(kieu=x[0], ten=x[1].split('/')[-1], f=F(x)) for x in le if F(x)], thieu=len(loi)), ensure_ascii=False))
+    # đợt 1: món chưa ra hoặc vừa ra, hiện trang ngay; đợt 2: phần còn lại
+    uu = [t for t in ds if not t['hien'] or t['khoa'] in vua]
+    m, loi = {}, []
+    for L in ([f for b in VO.values() for f in b.values()] + can_co(uu) + le + [['tex', NEN]], can_co([t for t in ds if t not in uu])):
+        L = [list(x) for x in dict.fromkeys(tuple(x) for x in L) if ':'.join(x) not in m]
+        bao('Đang tải %d hình và giọng nói' % len(L))
+        m2, l2 = lay_tep(k, L)
+        m.update(m2)
+        loi += l2
+        ghi_trang(m, loi)
+    so.update(ban=ban, code=code, cauhinh=h, ngay_ban=ngay_ban, lich_su=ls, vua_mo=vua, le=le, vp=sorted(vp), the={x: dict(hien=t['hien'], vet=vet_the(t)) for x, t in the.items()})
+    if loi:                                                               # còn hình chưa tải được: lần sau làm lại, không coi là xong
+        so['ban'] = {}
+    kho.ghi(SO, json.dumps(so, ensure_ascii=False))
+    kho.ghi(kho.DL + '/loi_tai.txt', '\n'.join(loi))
+    don(k, h)
+    if not loi:
+        for p in glob.glob(kho.DL + '/goc/*'):                            # tệp gốc đã đổi thành hình của trang, không cần giữ
+            os.remove(p)
+    bao('Có %d thay đổi' % len(doi) if doi else 'Không có gì mới', False)
+    return doi
+
+
+def don(k, h):
+    """Giữ 3 tệp cấu hình gần nhất và danh mục gói của bản đang dùng."""
+    f = sorted(glob.glob(kho.DL + '/cauhinh/*.bin'), key=os.path.getmtime)
+    for p in f[:-3]:
+        if h not in p:
+            os.remove(p)
+    for p in glob.glob(kho.DL + '/goi/*.json'):
+        b, v = os.path.basename(p)[:-5].split('.', 1)
+        if k.vers.get(b) != v:
+            os.remove(p)
+
+
+if __name__ == '__main__':
+    a = argparse.ArgumentParser()
+    a.add_argument('--goc')
+    a.add_argument('--ngay-goc')
+    a.add_argument('--ngay')
+    a.add_argument('--bat-buoc', action='store_true')
+    a = a.parse_args()
+    if sys.stdout:
+        sys.stdout.reconfigure(encoding='utf-8')
+    os.makedirs(kho.DL, exist_ok=True)
+    khoa = open(kho.DL + '/khoa', 'a+b')
+    try:                                                                  # mỗi lúc chỉ một lần cập nhật
+        import msvcrt
+        khoa.seek(0)
+        msvcrt.locking(khoa.fileno(), msvcrt.LK_NBLCK, 1)
+    except ImportError:
+        pass
+    except OSError:
+        print('Đang có lần cập nhật khác chạy.')
+        sys.exit(0)
+    try:
+        r = cap_nhat(goc=a.goc, ngay=a.ngay, ngay_goc=a.ngay_goc, bat_buoc=a.bat_buoc)
+        print(len(r), 'thay đổi')
+    except Exception as e:
+        bao('', False, 'Chưa cập nhật được: %s' % (str(e) or repr(e))[:200])
+        raise

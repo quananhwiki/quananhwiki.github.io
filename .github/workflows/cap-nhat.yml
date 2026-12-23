@@ -1,0 +1,90 @@
+name: Cập nhật wiki
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+    inputs:
+      luon_dung:
+        description: Dựng và đăng lại dù không có gì mới
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths-ignore: ['sapramat/du_lieu/**', 'README.md']
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: wiki
+  cancel-in-progress: false
+jobs:
+  wiki:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: github-pages
+      url: ${{ steps.dang.outputs.page_url }}
+    env:
+      TZ: Asia/Ho_Chi_Minh
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Lấy lại hình và giọng đã tải lần trước
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            sapramat/du_lieu/media
+            sapramat/du_lieu/tailieu
+            sapramat/du_lieu/goi
+            sapramat/du_lieu/trang.json
+          key: wiki-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: wiki-
+      - uses: actions/cache/restore@v6
+        with:
+          path: sapramat/du_lieu/hong
+          key: hong-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: hong-
+      - name: Xem game có gì mới
+        id: dung
+        run: python dung.py ${{ inputs.luon_dung && '--luon-dung' || '' }}
+      - name: Nhớ lúc bắt đầu hỏng
+        if: always() && steps.dung.outputs.luu_hong == 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: sapramat/du_lieu/hong
+          key: hong-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/configure-pages@v6
+        if: steps.dung.outputs.doi == 'true'
+      - uses: actions/upload-pages-artifact@v5
+        if: steps.dung.outputs.doi == 'true'
+        with:
+          path: _site
+      - uses: actions/deploy-pages@v5
+        id: dang
+        if: steps.dung.outputs.doi == 'true'
+      - name: Cất hình và giọng cho lần sau
+        if: steps.dung.outputs.doi == 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            sapramat/du_lieu/media
+            sapramat/du_lieu/tailieu
+            sapramat/du_lieu/goi
+            sapramat/du_lieu/trang.json
+          key: wiki-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Ghi lại lịch sử thay đổi
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sapramat/du_lieu
+          if ! git diff --cached --quiet; then
+            git commit -m "Cập nhật dữ liệu $(date +%Y-%m-%d)"
+            git pull --rebase origin "$GITHUB_REF_NAME"
+            git push origin "HEAD:$GITHUB_REF_NAME"
+          fi
