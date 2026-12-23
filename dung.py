@@ -68,9 +68,11 @@ def ma_hoa(d, khoa):
 
 
 def spine_site(d):
-    """Tải và chép dữ liệu Spine thô vào _site/spine/ cho trình xem động."""
+    """Render Spine animations thành animated WebP vào _site/spine/."""
     from concurrent.futures import ThreadPoolExecutor
     from PIL import Image
+    from sapramat.spine_render import load, parse_atlas, apply_anim, build_mesh, render_frame, anim_duration, save_animated_webp
+    import numpy as np
     k = kho.Kho()
     k.tim()
     sp_goi = k.goi('Spine')
@@ -93,31 +95,54 @@ def spine_site(d):
         return
     os.makedirs(SITE + '/spine', exist_ok=True)
     manifest = {}
+    FPS = 10
+    MAX_DUR = 3.0
+    SIZE = 256
+    QUALITY = 60
 
-    def tai_mot(item):
+    def render_mot(item):
         khoa, ten = item
         info = beauty[ten]
         try:
-            skel = k.tai('Spine', info['sp.SkeletonData'], 'sp.SkeletonData')
-            atlas = k.tai('Spine', info['cc.Asset'], 'cc.Asset')
-            tex = k.tai('Spine', info['cc.Texture2D'], 'cc.Texture2D')
-            if not skel or not atlas or not tex:
+            skel_f = k.tai('Spine', info['sp.SkeletonData'], 'sp.SkeletonData')
+            atlas_f = k.tai('Spine', info['cc.Asset'], 'cc.Asset')
+            tex_f = k.tai('Spine', info['cc.Texture2D'], 'cc.Texture2D')
+            if not skel_f or not atlas_f or not tex_f:
                 return khoa, ten, False
-            with open(skel, 'rb') as fi:
-                raw = fi.read()
-            with gzip.open(SITE + '/spine/' + ten + '.skel.gz', 'wb') as fo:
-                fo.write(raw)
-            shutil.copyfile(atlas, SITE + '/spine/' + ten + '.atlas')
-            im = Image.open(tex).convert('RGBA')
-            im.thumbnail((512, 512))
-            im.save(SITE + '/spine/' + ten + '.webp', 'WEBP', quality=60)
+            with open(skel_f, 'rb') as fi:
+                skel_data = fi.read()
+            with open(atlas_f, 'r', encoding='utf-8') as fi:
+                atlas_text = fi.read()
+            tex = Image.open(tex_f)
+            sk = load(skel_data)
+            at = parse_atlas(atlas_text)
+            pg = next((v for v in at.values() if 'format' in v), None)
+            tW, tH = [int(x) for x in pg['size'].split(',')] if pg else (tex.width, tex.height)
+            iW, iH = tex.width, tex.height
+            tex_arr = np.array(tex.convert('RGBA'))
+            anim_name = 'idle' if 'idle' in sk['anims'] else next(iter(sk['anims']), None)
+            if not anim_name:
+                return khoa, ten, False
+            am = sk['anims'][anim_name]
+            dur = min(anim_duration(am), MAX_DUR)
+            n_frames = max(1, int(dur * FPS))
+            frames = []
+            scale = ox = oy = None
+            for fi in range(n_frames):
+                t = fi / FPS
+                state = apply_anim(sk, anim_name, t)
+                meshes = build_mesh(state['bones'], state['slots'], sk['skin'], at, tW, tH, iW, iH)
+                img, scale, ox, oy = render_frame(meshes, tex_arr, iW, iH, SIZE, SIZE, scale, ox, oy)
+                frames.append(img)
+            out_path = SITE + '/spine/' + ten + '.webp'
+            save_animated_webp(frames, out_path, fps=FPS, quality=QUALITY)
             return khoa, ten, True
         except Exception as e:
             print('Spine %s: %s' % (ten, repr(e)[:120]))
             return khoa, ten, False
 
-    with ThreadPoolExecutor(8) as ex:
-        for khoa, ten, ok in ex.map(tai_mot, spine_map.items()):
+    with ThreadPoolExecutor(4) as ex:
+        for khoa, ten, ok in ex.map(render_mot, spine_map.items()):
             if ok:
                 manifest[khoa] = ten
     kho.ghi(SITE + '/spine/manifest.json', json.dumps(manifest))
@@ -135,9 +160,6 @@ def dung_site(d, html, khoa):
         if f not in dung:
             os.remove(capnhat.MEDIA + '/' + f)
     spine_site(d)
-    spine_js = GOC + '/sapramat/web/spine.js'
-    if os.path.exists(spine_js):
-        shutil.copyfile(spine_js, SITE + '/spine.js')
     kho.ghi(SITE + '/index.html', html)
     with open(SITE + '/trang.kin', 'wb') as f:
         f.write(ma_hoa(d, khoa))

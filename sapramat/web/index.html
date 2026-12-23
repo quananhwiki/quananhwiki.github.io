@@ -127,7 +127,7 @@ function phat(b,f){const cu=nutphat;dung();if(cu===b)return;may.src=M(f);nutphat
 may.onended=dung;
 const vc=id=>$(id)?.scrollIntoView();
 document.addEventListener('click',e=>{const c=e.target.closest('[data-c]');if(c){e.preventDefault();vc(c.dataset.c);return}if(e.target.closest('#to')){$('to').close();return}if(!e.target.closest('.tim'))$('goi').hidden=true;const b=e.target.closest('button');if(!b)return;const d=b.dataset,nhom=()=>b.parentNode.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));
- if(d.a)phat(b,d.a);else if(d.sp){moSpine(d.sp)}else if(d.spa){chonAnim(d.spa)}else if(d.spx!==undefined){dongSpine(true)}else if(d.z){$('to').innerHTML=`<img alt="" src="${M(d.z)}">`;$('to').showModal()}else if(d.s){mat=+d.s;dongSpine(false);$('kh').innerHTML=khunghinh(T)}else if(d.h){const x=[T,...(T.skin||[]).filter(y=>y.hinh.length)][mat],H=lonnhat(x),h=[H,...x.hinh.filter(y=>y!==H)][+d.h],z=document.querySelector('.ia');z.dataset.z=h.f;z.innerHTML=ve1(T,h);nhom()}
+ if(d.a)phat(b,d.a);else if(d.sp){moSpine(d.sp)}else if(d.spx!==undefined){dongSpine(true)}else if(d.z){$('to').innerHTML=`<img alt="" src="${M(d.z)}">`;$('to').showModal()}else if(d.s){mat=+d.s;dongSpine(false);$('kh').innerHTML=khunghinh(T)}else if(d.h){const x=[T,...(T.skin||[]).filter(y=>y.hinh.length)][mat],H=lonnhat(x),h=[H,...x.hinh.filter(y=>y!==H)][+d.h],z=document.querySelector('.ia');z.dataset.z=h.f;z.innerHTML=ve1(T,h);nhom()}
  else if(d.b){const [i,j]=d.b.split(',');$('b'+i).innerHTML=F(T.kynang[i].bac[j][1]);nhom()}else if(d.l){loc[d.l]=d.l==='dao'?+d.v:d.v;nhom();$('kq').innerHTML=kq()}else if(d.g){loc[d.g]^=1;b.setAttribute('aria-pressed',!!loc[d.g]);$('kq').innerHTML=kq()}
  else if(b.id==='kt'){b.disabled=true;fetch('api/kiem-tra',{method:'POST',headers:{'X-Trang':'1'}}).then(()=>setTimeout(hoi,400),hoi)}});
 document.addEventListener('input',e=>{if(e.target.id==='lq'){loc.q=e.target.value.trim();$('kq').innerHTML=kq()}if(e.target.id==='tim')goi()});
@@ -154,19 +154,7 @@ async function vaocua(){document.body.classList.add('khoa');try{const[m,r]=(loca
 async function hoiweb(){let cho=15*60e3;try{const s=await(await fetch('phien.json',{cache:'no-store'})).json();if(s.tao!==tao){const r=await fetch('trang.kin?v='+s.tao);if(!r.ok)throw 0;const d=await giaima(await r.arrayBuffer()),lan=tao,y=scrollY,dangnghe=!may.paused;if(lan&&dangnghe){setTimeout(hoiweb,60e3);return}nap(d);tao=s.tao;ve(!!lan);if(lan){scrollTo({top:y,behavior:'instant'});bao('Wiki vừa có dữ liệu mới.')}}}
  catch{cho=D?cho:8e3;if(!D)$('chinh').innerHTML='<p class="trong">Chưa tải được dữ liệu, đang thử lại.</p>'}setTimeout(hoiweb,cho)}
 function taiSpineManifest(){if(SPINE!==null)return;fetch('spine/manifest.json').then(r=>r.ok?r.json():null).then(d=>{if(d)SPINE=d}).catch(()=>{})}
-function dongSpine(render){if(!spA)return;cancelAnimationFrame(spA.raf);spA=null;if(render){const kh=$('kh');if(kh&&T)kh.innerHTML=khunghinh(T)}}
-async function moSpine(name){const kh=$('kh');if(!kh)return;kh.querySelector('.nxd').textContent='Đang tải…';
-if(!window.SpineViewer){const s=document.createElement('script');s.src='spine.js';document.head.appendChild(s);await new Promise((ok,no)=>{s.onload=ok;s.onerror=no})}
-const SV=window.SpineViewer,base='spine/'+name;
-const[skelBuf,atlasText,texImg]=await Promise.all([fetch(base+'.skel.gz').then(r=>r.arrayBuffer()).then(b=>new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()),fetch(base+'.atlas').then(r=>r.text()),new Promise((ok,no)=>{const img=new Image();img.onload=()=>ok(img);img.onerror=no;img.src=base+'.webp'})]);
-const sk=SV.load(skelBuf),at=SV.atlas(atlasText),pg=Object.values(at).find(v=>v.format),tS=pg?pg.size.split(',').map(Number):[texImg.naturalWidth,texImg.naturalHeight],anims=Object.keys(sk.anims),cur=anims.includes('idle')?'idle':anims[0];
-kh.innerHTML=`<div class="sp-w"><canvas id="spc" width="600" height="380"></canvas></div><div class="sp-bar">${anims.map(a=>`<button data-spa="${E(a)}" aria-pressed="${a===cur}">${E(a)}</button>`).join('')}<button data-spx class="sp-x">✕ Đóng</button></div>`;
-const cv=document.getElementById('spc'),ctx=cv.getContext('2d');cv.width=cv.offsetWidth*devicePixelRatio;cv.height=cv.offsetHeight*devicePixelRatio;ctx.scale(devicePixelRatio,devicePixelRatio);
-const vs={};let t0=null,aName=cur,paused=false;
-function frame(ts){if(!spA)return;if(!t0)t0=ts;const elapsed=((ts-t0)/1000)%SV.dur(sk.anims[aName]);
-const{bones,slots}=SV.anim(sk,aName,elapsed);const ms=SV.mesh(bones,slots,sk.skin,at,tS[0],tS[1],texImg.naturalWidth,texImg.naturalHeight);
-SV.draw(ctx,ms,texImg,cv.offsetWidth,cv.offsetHeight,vs);spA.raf=requestAnimationFrame(frame)}
-spA={raf:0,set(a){aName=a;t0=null;vs.s=0},sk,anims};spA.set(cur);spA.raf=requestAnimationFrame(frame)}
-function chonAnim(a){if(!spA)return;spA.set(a);document.querySelectorAll('.sp-bar [data-spa]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.spa===a))}
+function dongSpine(render){if(!spA)return;spA=null;if(render){const kh=$('kh');if(kh&&T)kh.innerHTML=khunghinh(T)}}
+function moSpine(name){const kh=$('kh');if(!kh)return;kh.innerHTML=`<div class="sp-w"><img src="spine/${E(name)}.webp" alt="Hoạt ảnh" loading="lazy" style="max-width:100%;height:auto"></div><div class="sp-bar"><button data-spx class="sp-x">✕ Đóng</button></div>`;spA=1}
 if(TINH){$('tt').hidden=true;nap(window.DL);ve()}else if(ONL){$('tt').hidden=true;vaocua()}else hoi();
 </script></html>

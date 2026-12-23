@@ -399,8 +399,47 @@ class Do:
         tv = {}
         for r in hang(self.T, 'JobWeapon_WeaponUnit'):
             tv.setdefault(r['icon'], {}).setdefault(int(r['star'] or 0), self.cs(r['equip_attr']))
+        tv_sk = {}
+        for r in hang(self.T, 'JobWeapon_WeaponSkill'):
+            s = self.sk.get(r['skill'], {})
+            desc = chu(s.get('Desc', ''))
+            ct, cv = r['active_condition'].split('_')
+            if ct in ('1', '2', '3'):
+                lbl = 'Trang bị'
+            elif cv == '0':
+                lbl = 'Đủ bộ'
+            else:
+                lbl = 'Tổng sao ≥ %s' % cv
+            tv_sk.setdefault(r['job'], {}).setdefault(r['class'], []).append([lbl, desc])
+        tv_manh = {}
+        for r in hang(self.T, 'JobWeapon_WeaponUnit'):
+            key = r['icon']
+            star = int(r['star'] or 0)
+            cost = r.get('upgrade_cost', '')
+            ulock = r.get('ulock_cost', '')
+            if cost and ':' in cost:
+                tv_manh.setdefault(key, {}).setdefault(star, 0)
+                tv_manh[key][star] += int(cost.split(':')[-1])
+            if ulock and ulock != '0' and ':' in ulock:
+                tv_manh.setdefault(key, {})['mo_khoa'] = int(ulock.split(':')[-1])
         for r in hang(self.T, 'Item_JobWeaponPieces'):
-            self.them('tv:' + r['id'], r['id'] in tv, chu(r['name']), [self.o('Chỉ số theo sao', [['%d sao' % a, b] for a, b in sorted(tv.get(r['id'], {}).items())], moi=False)],
+            kn = [self.o('Chỉ số theo sao', [['%d sao' % a, b] for a, b in sorted(tv.get(r['id'], {}).items())], moi=False)]
+            part_cls = r['part']
+            part_bacs = tv_sk.get(r['job'], {}).get(part_cls, [])
+            if part_bacs:
+                kn.append(self.o('Skill bộ phận', part_bacs, moi=False))
+            set_bacs = tv_sk.get(r['job'], {}).get('4', [])
+            if set_bacs:
+                kn.append(self.o('Skill bộ (đủ 4 món)', set_bacs, moi=False))
+            m = tv_manh.get(r['id'], {})
+            if m:
+                tich = m.get('mo_khoa', 0)
+                bm = [['Mở khóa', '%d mảnh' % m['mo_khoa']]] if 'mo_khoa' in m else []
+                for s in sorted(k for k in m if k != 'mo_khoa'):
+                    tich += m[s]
+                    bm.append(['Lên %d sao' % s, '%d mảnh (tổng: %d)' % (m[s], tich)])
+                kn.append(self.o('Mảnh nâng cấp', bm, moi=False))
+            self.them('tv:' + r['id'], r['id'] in tv, chu(r['name']), [x for x in kn if x],
                       [(self.tex('Item/ItemIcon/item_icon_' + r['icon']), '')], phu='Dành cho ' + NGHE.get(r['job'], '?'), cancu='bảng Thần Võ của game')
             self.xep('tv:' + r['id'], r['quality'], int(r['id']))
         # Ngọc Tỷ: kỹ năng nằm ở bảng nâng bậc, tên ở bảng ấn
