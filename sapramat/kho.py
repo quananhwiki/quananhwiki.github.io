@@ -10,13 +10,17 @@ import struct
 import sys
 import time
 import urllib.error
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from email.utils import parsedate_to_datetime
 
 GOC = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(GOC))
-from modules.hero_art import ROOT_URL, VER_HINT, _get, _text, decode_uuid  # noqa: E402
+from modules.hero_art import ROOT_URL, UA, VER_HINT, _get, _text, decode_uuid  # noqa: E402
 
 DL = os.path.join(GOC, 'du_lieu')
+# kho cập nhật của app iOS/Android: thường có bản mới trước bản web. Chỉ lấy bảng dữ liệu và giọng nói (để dạng thường); hình ở đây bị nhà phát hành che nên vẫn lấy hình của bản web
+DT_URL, DT_HINT = 'https://cdn-t023.playserver.vn/card2-update-vi/1.0.0.', 186
 LOAI = {'cc.Texture2D': ('png', 'jpg'), 'cc.Asset': ('atlas',), 'sp.SkeletonData': ('bin',), 'cc.AudioClip': ('mp3',)}
 
 
@@ -70,9 +74,26 @@ def lay_ben(url, cho=20):
         time.sleep(1 + lan)
 
 
+def luc_dang(url):
+    """Lúc tệp được đưa lên máy chủ; 0 nếu không có tệp. Lỗi mạng thì thử lại rồi báo."""
+    for lan in range(3):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=UA, method='HEAD'), timeout=15) as r:
+                return parsedate_to_datetime(r.headers['Last-Modified']).timestamp()
+        except urllib.error.HTTPError as e:
+            if e.code in (403, 404):
+                return 0
+            if lan == 2:
+                raise
+        except Exception:
+            if lan == 2:
+                raise
+        time.sleep(1 + lan)
+
+
 class Kho:
     def __init__(self, thu_muc=DL, lay=lay_ben):
-        self.dir, self.lay, self.goi_, self.vers, self.root = thu_muc, lay, {}, {}, ''
+        self.dir, self.lay, self.goi_, self.vers, self.root, self.dt, self.cua_dt = thu_muc, lay, {}, {}, '', 0, {}
 
     def tim(self):
         """Tìm bản game mới nhất: máy chủ đánh số thư mục tăng dần, bản cũ vẫn còn nên phải lấy số lớn nhất."""
@@ -91,8 +112,40 @@ class Kho:
         if not ok:
             raise RuntimeError('Không kết nối được kho dữ liệu của game.')
         so, self.root, self.vers = max(ok, key=lambda x: x[0])
-        ghi(self.dir + '/kho.json', json.dumps({'so': so}))
+        dau = int((doc(self.dir + '/kho.json') or {}).get('dt', DT_HINT))
+        with ThreadPoolExecutor(8) as ex:                                     # số bản có thể nhảy cóc vài số
+            co = [n for n, t in zip(range(dau, dau + 16), ex.map(lambda n: luc_dang('%s%d/hotupdateRes/version.manifest' % (DT_URL, n)), range(dau, dau + 16))) if t]
+        if not co:                                                            # không lùi về bản web: dữ liệu sẽ cũ đi và sinh lịch sử sai
+            raise RuntimeError('Không kết nối được kho cập nhật của bản điện thoại.')
+        self.dt = max(co)
+        ghi(self.dir + '/kho.json', json.dumps({'so': so, 'dt': self.dt}))
         return self.vers
+
+    def ke_khai(self):
+        """{tệp: mã md5} của bản điện thoại."""
+        p = '%s/goi/dt.%d.json' % (self.dir, self.dt)
+        d = doc(p)
+        if d is None:
+            a = json.loads(self.lay('%s%d/hotupdateRes/project.manifest' % (DT_URL, self.dt), 60).decode('utf-8'))['assets']
+            d = {k: v['md5'] for k, v in a.items() if k.startswith(('assets/Config/', 'assets/Music/'))}
+            ghi(p, json.dumps(d))
+        return d
+
+    def nhac_dt(self):
+        """Giọng nói chỉ bản điện thoại có: {(đường dẫn, loại): (uuid, mã bản)}."""
+        p = '%s/goi/dt.Music.%d.json' % (self.dir, self.dt)
+        d = doc(p)
+        if d is None:
+            raw = self.lay('%s%d/hotupdateRes/assets/Music/config.json' % (DT_URL, self.dt), 60)
+            d = json.loads(raw.decode('utf-8'))
+            ghi(p, raw)
+        m, o = self.ke_khai(), {}
+        for k, x in d['paths'].items():
+            u = decode_uuid(d['uuids'][int(k)])
+            h = m.get('assets/Music/native/%s/%s.mp3' % (u[:2], u))
+            if h and d['types'][x[1]] == 'cc.AudioClip':
+                o[(x[0].strip(), 'cc.AudioClip')] = (u, h[:5])
+        return o
 
     def goi(self, b):
         """{(đường dẫn, loại): (uuid, mã bản)} của một gói."""
@@ -109,6 +162,9 @@ class Kho:
             nat = d['versions']['native']
             nv = {nat[i]: nat[i + 1] for i in range(0, len(nat), 2)}
             self.goi_[b] = {(x[0].strip(), d['types'][x[1]]): (decode_uuid(d['uuids'][int(k)]), nv[int(k)]) for k, x in d['paths'].items() if int(k) in nv}
+            if b == 'Music':
+                self.cua_dt = {k: v for k, v in self.nhac_dt().items() if k not in self.goi_[b]}
+                self.goi_[b].update(self.cua_dt)
         return self.goi_[b]
 
     def khung(self, b, duong):
@@ -158,6 +214,20 @@ class Kho:
         """(mã bản, nội dung) của tệp cấu hình đang chạy trên máy chủ."""
         v = self.vers['Config']
         d = json.loads(self.lay('%sassets/Config/config.%s.json' % (self.root, v), 60).decode('utf-8'))
+        f = next(k for k in self.ke_khai() if k.startswith('assets/Config/native/'))
+        url = '%s%d/hotupdateRes/%s' % (DT_URL, self.dt, f)
+        web = '%sassets/Config/config.%s.json' % (self.root, v)
+        if luc_dang(url) > luc_dang(web):                                     # bên nào đưa lên sau thì dùng bên đó
+            h = self.ke_khai()[f][:5]
+            p = '%s/cauhinh/%s.bin' % (self.dir, h)
+            if os.path.exists(p):
+                with open(p, 'rb') as g:
+                    return h, g.read()
+            raw = self.lay(url, 90)
+            if 'Skill_SkillTable' not in bang(raw):
+                raise RuntimeError('Không đọc được tệp cấu hình của bản điện thoại.')
+            ghi(p, raw)
+            return h, raw
         nat = d['versions']['native']
         for k, h in zip(nat[::2], nat[1::2]):
             u = decode_uuid(d['uuids'][k]) if isinstance(k, int) else k
@@ -183,7 +253,8 @@ class Kho:
         loi = None
         for e in LOAI[loai]:
             try:
-                raw = self.lay('%sassets/%s/native/%s/%s.%s.%s' % (self.root, b, hit[0][:2], hit[0], hit[1], e), 40)
+                raw = self.lay('%s%d/hotupdateRes/assets/%s/native/%s/%s.%s' % (DT_URL, self.dt, b, hit[0][:2], hit[0], e) if b == 'Music' and (duong, loai) in self.cua_dt else
+                               '%sassets/%s/native/%s/%s.%s.%s' % (self.root, b, hit[0][:2], hit[0], hit[1], e), 40)
             except Exception as x:
                 loi = x
                 continue

@@ -213,7 +213,7 @@ def cap_nhat(k=None, goc=None, ngay=None, ngay_goc=None, bat_buoc=False):
     so = kho.doc(SO, {}) or {}
     tl = tailieu.lay()
     ban = {b: k.vers.get(b) for b in GOI}
-    ban['tailieu'] = tl.get('vet')
+    ban['tailieu'], ban['dt'] = tl.get('vet'), k.dt
     ngay = ngay or time.strftime('%Y-%m-%d')
     code = ma_nguon()
     if so and not bat_buoc and so.get('ban') == ban and so.get('code') == code and os.path.exists(TRANG):
@@ -337,7 +337,7 @@ def don(k, h):
             os.remove(p)
     for p in glob.glob(kho.DL + '/goi/*.json'):
         b, v = os.path.basename(p)[:-5].split('.', 1)
-        if k.vers.get(b) != v:
+        if k.vers.get(b) != v and not (b == 'dt' and v.split('.')[-1] == str(k.dt)):
             os.remove(p)
 
 
