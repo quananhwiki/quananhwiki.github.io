@@ -103,11 +103,14 @@ def spine_site(d):
             tex = k.tai('Spine', info['cc.Texture2D'], 'cc.Texture2D')
             if not skel or not atlas or not tex:
                 return khoa, ten, False
-            shutil.copyfile(skel, SITE + '/spine/' + ten + '.skel')
+            with open(skel, 'rb') as fi:
+                raw = fi.read()
+            with gzip.open(SITE + '/spine/' + ten + '.skel.gz', 'wb') as fo:
+                fo.write(raw)
             shutil.copyfile(atlas, SITE + '/spine/' + ten + '.atlas')
             im = Image.open(tex).convert('RGBA')
-            im.thumbnail((1024, 1024))
-            im.save(SITE + '/spine/' + ten + '.webp', 'WEBP', quality=85)
+            im.thumbnail((512, 512))
+            im.save(SITE + '/spine/' + ten + '.webp', 'WEBP', quality=60)
             return khoa, ten, True
         except Exception as e:
             print('Spine %s: %s' % (ten, repr(e)[:120]))

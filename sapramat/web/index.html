@@ -158,13 +158,13 @@ function dongSpine(render){if(!spA)return;cancelAnimationFrame(spA.raf);spA=null
 async function moSpine(name){const kh=$('kh');if(!kh)return;kh.querySelector('.nxd').textContent='Đang tải…';
 if(!window.SpineViewer){const s=document.createElement('script');s.src='spine.js';document.head.appendChild(s);await new Promise((ok,no)=>{s.onload=ok;s.onerror=no})}
 const SV=window.SpineViewer,base='spine/'+name;
-const[skelBuf,atlasText,texImg]=await Promise.all([fetch(base+'.skel').then(r=>r.arrayBuffer()),fetch(base+'.atlas').then(r=>r.text()),new Promise((ok,no)=>{const img=new Image();img.onload=()=>ok(img);img.onerror=no;img.src=base+'.webp'})]);
-const sk=SV.load(skelBuf),at=SV.atlas(atlasText),anims=Object.keys(sk.anims),cur=anims.includes('idle')?'idle':anims[0];
+const[skelBuf,atlasText,texImg]=await Promise.all([fetch(base+'.skel.gz').then(r=>r.arrayBuffer()).then(b=>new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()),fetch(base+'.atlas').then(r=>r.text()),new Promise((ok,no)=>{const img=new Image();img.onload=()=>ok(img);img.onerror=no;img.src=base+'.webp'})]);
+const sk=SV.load(skelBuf),at=SV.atlas(atlasText),pg=Object.values(at).find(v=>v.format),tS=pg?pg.size.split(',').map(Number):[texImg.naturalWidth,texImg.naturalHeight],anims=Object.keys(sk.anims),cur=anims.includes('idle')?'idle':anims[0];
 kh.innerHTML=`<div class="sp-w"><canvas id="spc" width="600" height="380"></canvas></div><div class="sp-bar">${anims.map(a=>`<button data-spa="${E(a)}" aria-pressed="${a===cur}">${E(a)}</button>`).join('')}<button data-spx class="sp-x">✕ Đóng</button></div>`;
 const cv=document.getElementById('spc'),ctx=cv.getContext('2d');cv.width=cv.offsetWidth*devicePixelRatio;cv.height=cv.offsetHeight*devicePixelRatio;ctx.scale(devicePixelRatio,devicePixelRatio);
 const vs={};let t0=null,aName=cur,paused=false;
 function frame(ts){if(!spA)return;if(!t0)t0=ts;const elapsed=((ts-t0)/1000)%SV.dur(sk.anims[aName]);
-const{bones,slots}=SV.anim(sk,aName,elapsed);const ms=SV.mesh(bones,slots,sk.skin,at,texImg.naturalWidth,texImg.naturalHeight,texImg.naturalWidth,texImg.naturalHeight);
+const{bones,slots}=SV.anim(sk,aName,elapsed);const ms=SV.mesh(bones,slots,sk.skin,at,tS[0],tS[1],texImg.naturalWidth,texImg.naturalHeight);
 SV.draw(ctx,ms,texImg,cv.offsetWidth,cv.offsetHeight,vs);spA.raf=requestAnimationFrame(frame)}
 spA={raf:0,set(a){aName=a;t0=null;vs.s=0},sk,anims};spA.set(cur);spA.raf=requestAnimationFrame(frame)}
 function chonAnim(a){if(!spA)return;spA.set(a);document.querySelectorAll('.sp-bar [data-spa]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.spa===a))}
