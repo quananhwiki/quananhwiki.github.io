@@ -169,6 +169,15 @@ class Do:
         D, tenm, sao = self.duyen('DivineBeast_BeastTrammel', 'trammel'), {m: chu(r['name']) for m, r in ten.items()}, {}
         for r in hang(self.T, 'DivineBeast_DivineBeast'):
             sao.setdefault(r['model_id'], []).append(['%d sao' % int(r['star_rating'] or 0), self.cs(r['attr'])])
+        thu_bb = {r['id']: r for r in hang(self.T, 'DivineBeast_DivineBeast')}
+        thu_manh = {}
+        for r in hang(self.T, 'DivineBeast_BeastGrade'):
+            bb = thu_bb.get(r['Beast_id'])
+            if bb:
+                cost = r.get('cost', '')
+                if cost and ':' in cost:
+                    thu_manh.setdefault(bb['model_id'], {}).setdefault(int(bb['star_rating'] or 0), 0)
+                    thu_manh[bb['model_id']][int(bb['star_rating'] or 0)] += int(cost.split(':')[-1])
         for g, ids in self.nhom(r'(\d{3})[01]\d\d', '^kỹ năng thần thú$').items():
             if len(ids) < 6 or int(g) < 114 and g not in bangten:
                 continue
@@ -181,7 +190,8 @@ class Do:
             hd += [(self.tex('Item/ItemIcon/item_icon_' + (b.get('piecesid') or m)), 'Mảnh')]
             self.them('thu:' + g, g in dung, t, [self.kn('Chủ động', [i for i in ids if i[3] == '1' and i[4] == '0'], CAP6),
                                                 self.kn('Bị động', [i for i in ids if i[3:5] == '11'], SAO05),
-                                                self.o('Chỉ số theo sao', sao.get(b.get('model_id'), []), moi=False), self.the_duyen(D, b.get('model_id'), tenm)], hd, cancu='bảng thần thú của game')
+                                                self.o('Chỉ số theo sao', sao.get(b.get('model_id'), []), moi=False), self.the_duyen(D, b.get('model_id'), tenm),
+                                                self.o('Mảnh nâng cấp', self._manh_bac(thu_manh.get(b.get('model_id'))), moi=False)], hd, cancu='bảng thần thú của game')
             q = b.get('quality')
             self.xep('thu:' + g, {'6': 8}.get(q, q), int(b.get('model_id') or 0) or int(m or 0) - 200000)
 
@@ -194,8 +204,14 @@ class Do:
                 dung.add(r['skill'][:4])
                 cua.setdefault(r['skill'][:4], r['model_id'])
         thuong = {}
+        yl_manh = {}
         for r in hang(self.T, 'Wraiths_Wraiths'):
             thuong.setdefault(r['model_id'], []).append([str(int(r['star'] or 0)) + ' sao', ' & '.join(x for x in (self.cs(r['star_up_attr']), chu(r['star_attr_desc'])) if x)])
+            for p in r.get('cost', '').split('#'):
+                ps = p.split(':')
+                if len(ps) == 3 and ps[0] == '52':
+                    yl_manh.setdefault(r['model_id'], {}).setdefault(int(r['star'] or 0), 0)
+                    yl_manh[r['model_id']][int(r['star'] or 0)] += int(ps[2])
         thuc = {}
         for r in hang(self.T, 'Wraiths_WraithsWake'):
             thuc.setdefault(r['model_id'], []).append(r)
@@ -209,6 +225,7 @@ class Do:
             if w:
                 k.append(dict(ten=chu(w[0]['wake_name']), loai='Thức tỉnh', bac=[['Bậc ' + r['level'], chu(r['skill_desc'])] for r in w], moi=True, tab='kynang', ghichu='', icon=None))
             k.append(self.o('Thưởng theo sao', thuong.get(mid, []), moi=False))
+            k.append(self.o('Mảnh nâng cấp', self._manh_bac(yl_manh.get(mid)), moi=False))
             loi = [chu(x) for x in (m.get('voice_txt') or '').split('#')]
             gi = [self.giong(v, 'Câu %d' % (i + 1), loi[i] if i < len(loi) else '') for i, v in enumerate([v for v in (m.get('voice') or '').split('#') if v])]
             self.them('yl:' + g, g in dung, t, k, [(self.sp(m.get('model')), '')] + [(self.tex('YaoLing:Texture/' + n), 'Thẻ') for n in [m.get('model') or ''] + [x[0] for x in self.R.get('yl:' + g, {}).get('mo_hinh', [])]] + [(self.tex('Item/ItemIcon/item_icon_' + mid) if mid else None, 'Mảnh')], gi, dd=chu(m.get('tag')), cancu='bảng Yêu Linh của game')
@@ -229,6 +246,7 @@ class Do:
         return re.sub(r'^(Linh|Hồn|Thần|Ma|Vô Song)[ \-·]+', '', chu(ten)).strip()
 
     def tuong(self):
+        items_name = {r['id']: chu(r['name']) for r in hang(self.T, 'Item_ItemBase')}
         co = {}
         for r in hang(self.T, 'Hero_HeroBase'):
             co.setdefault(r['model_id'], r)
@@ -249,6 +267,16 @@ class Do:
             if re.fullmatch(r'4\d{6}', i):
                 G.setdefault(i[:4] + '00', {}).setdefault(i[4], []).append(i)
         han = self.han_chien()
+        # Nâng sao tướng (chung tất cả)
+        nang_sao = []
+        for rs in sorted(hang(self.T, 'HeroResolve_ResolveStar'), key=lambda x: int(x['id'])):
+            cs = []
+            for p in rs['compose'].split('#'):
+                ps = p.split(':')
+                if len(ps) == 3 and int(ps[2]):
+                    cs.append('%s ×%s' % (items_name.get(ps[1], ps[1]), ps[2]))
+            nang_sao.append(['%s sao' % rs['id'], ' + '.join(cs)])
+        nang_sao_o = self.o('Nâng sao', nang_sao, moi=False) if nang_sao else None
         for h, g in G.items():
             r, w = co.get(h, {}), W.get(h, {})
             if '2' not in g or (r.get('isGeneral') != '1' and r.get('show_in_handbook') in ('', '0', None) if r else h < '460000' or not {'3', '4', '5'} <= set(g)):       # bỏ quái
@@ -271,6 +299,17 @@ class Do:
             if lk:
                 k.append(dict(ten=chu(lk[0]['skill_name']), loai=tenlk, bac=[['Cấp ' + x['level'], chu(x['skill_desc'])] for x in lk], moi=True, tab='linhky', ghichu='',
                               icon=self.tex('Skill/SkillIcon/' + lk[0]['icon'])))
+                lk_cost = []
+                for x in lk:
+                    cs = []
+                    for c in ('consume', 'consume2'):
+                        for p in x.get(c, '0').split('#'):
+                            ps = p.split(':')
+                            if len(ps) == 3 and int(ps[2]):
+                                nm = items_name.get(ps[1], tenlk.replace('kỹ', 'Thạch') if ps[0] == '7' else ps[1])
+                                cs.append('%s ×%s' % (nm, ps[2]))
+                    lk_cost.append(['Cấp ' + x['level'], ' + '.join(cs) if cs else 'miễn phí'])
+                k.append(self.o('Chi phí nâng ' + tenlk.lower(), lk_cost, moi=False))
             elif han.get(h):
                 k.append(dict(ten='', loai=tenlk, bac=han[h], moi=True, tab='linhky', icon=None,
                               ghichu='Game chưa có bảng %s của tướng này. Phần dưới đọc từ hiệu ứng trận đấu nên có thể thiếu cấp và số có thể đổi.' % tenlk))
@@ -278,6 +317,8 @@ class Do:
                 ids = sorted(g['6'])
                 ln = lien.get(h[:2], {})
                 k.append(self.kn('Kỹ năng Thần Liên', ids, ['Thần Liên cấp ' + ln[str(n + 1)] if str(n + 1) in ln else 'Bậc %d' % (n + 1) for n in range(len(ids))], True, 'linhky'))
+            if nang_sao_o:
+                k.append(nang_sao_o)
             pa = self.R.get('tuong:' + h, {}).get('ma') or self._phienam().get(ten, '')
             H, V = [], []
             if r:
@@ -364,6 +405,19 @@ class Do:
             if not ten and t['ten'] == 'Chưa rõ tên' and loai != 'bv' and tkn and tkn != '0':
                 t.update(ten=tkn, nhan='kynang', cancu='tên lấy từ kỹ năng; món cùng loại trước đây thường trùng tên với kỹ năng')
 
+    @staticmethod
+    def _manh_bac(m):
+        if not m:
+            return []
+        tich, bm = 0, []
+        if 'mo_khoa' in m:
+            tich = m['mo_khoa']
+            bm.append(['Mở khóa', '%d mảnh' % tich])
+        for s in sorted(k for k in m if k != 'mo_khoa'):
+            tich += m[s]
+            bm.append(['Lên %d sao' % s, '%d mảnh (tổng: %d)' % (m[s], tich)])
+        return bm
+
     def cac_loai_don(self):
         icon = {r['id']: r['icon'] for r in hang(self.T, 'Item_ItemBase')}
 
@@ -381,16 +435,61 @@ class Do:
         for r in hang(self.T, 'Treasure_Treasure'):
             tbv.setdefault(r['model_id'], chu(r['name']))
         dnh = self.duyen('Emperor_EmperorTrammel', 'emperor')
+
+        # Mảnh nâng cấp: Cẩm Nang (Mountings consume1/consume2 per star)
+        cn_manh = {}
+        for r in hang(self.T, 'Mountings_Mountings'):
+            for c in ('consume1', 'consume2'):
+                cost = r.get(c, '0')
+                if cost and cost != '0' and ':' in cost:
+                    cn_manh.setdefault(r['model_id'], {}).setdefault(int(r['star'] or 0), 0)
+                    cn_manh[r['model_id']][int(r['star'] or 0)] += int(cost.split(':')[-1])
+
+        # Mảnh nâng cấp: Kỳ Mưu (StratagemGrade cost per star_rating)
+        km_dev_mid = {r['id']: r['model_id'] for r in hang(self.T, 'Stratagem_StratagemDevil')}
+        km_manh = {}
+        for r in hang(self.T, 'Stratagem_StratagemGrade'):
+            cost = r.get('cost', '')
+            if cost and ':' in cost:
+                mid = km_dev_mid.get(r['Stratagem_id'], '')
+                if mid:
+                    km_manh.setdefault(mid, {}).setdefault(int(r['star_rating'] or 0), 0)
+                    km_manh[mid][int(r['star_rating'] or 0)] += int(cost.split(':')[-1])
+
+        # Mảnh nâng cấp: Báu Vật (Treasure cost + unlock_cost per star)
+        bv_manh = {}
+        for r in hang(self.T, 'Treasure_Treasure'):
+            mid = r['model_id']
+            star = int(r['star_rating'] or 0)
+            for c in ('unlock_cost', 'cost'):
+                cost = r.get(c, '0')
+                if cost and cost != '0' and ':' in cost:
+                    bv_manh.setdefault(mid, {}).setdefault(star, 0)
+                    bv_manh[mid][star] += int(cost.split(':')[-1])
+
         self.bang_co_hien('cn', r'(9\d{4})\d{3}', 'cẩm nang', 'Mountings_Mountings', 'skill', 'isshow', 'Cẩm nang', SAO05,
-                          hinh_cn, 'Cẩm Nang', 8)
+                          hinh_cn, 'Cẩm Nang', 8,
+                          lambda r: [self.o('Mảnh nâng cấp', self._manh_bac(cn_manh.get(r['model_id'])), moi=False)])
         self.bang_co_hien('bv', r'(60\d{3})\d{3}', 'báu vật', 'Treasure_Treasure', 'skill_id', 'isshow', 'Báu vật', SAO_BV,
                           lambda r: [(self.tex('BaoWu/lihui/Texture/' + r['model']), ''), (self.tex('BaoWu/tujian/Texture/' + r['painting']), 'Thẻ'), (self.tex('Item/ItemIcon/item_icon_' + r['model_id']), 'Mảnh')], 'Báu Vật', 8,
-                          lambda r: [self.o('Chỉ số theo sao', sbv.get(r['model_id'], []), moi=False), self.the_duyen(dbv, r['model_id'], tbv)])
+                          lambda r: [self.o('Chỉ số theo sao', sbv.get(r['model_id'], []), moi=False), self.the_duyen(dbv, r['model_id'], tbv),
+                                     self.o('Mảnh nâng cấp', self._manh_bac(bv_manh.get(r['model_id'])), moi=False)])
+        # Mảnh nâng cấp: Nhân Hoàng (Emperor cost per star)
+        nh_manh = {}
+        for r in hang(self.T, 'Emperor_Emperor'):
+            cost = r.get('cost', '')
+            if cost and ':' in cost:
+                mid = r['model_id']
+                star = int(r.get('star', 0) or 0)
+                nh_manh.setdefault(mid, {}).setdefault(star, 0)
+                nh_manh[mid][star] += int(cost.split(':')[-1])
         self.bang_co_hien('nh', r'(12\d{3})\d{4}', 'nhân hoàng', 'Emperor_Emperor', 'skill_id', 'is_show', 'Kỹ năng', SAO05,
                           lambda r: [(self.tex('Emperor/Texture/emperor_' + r['model_id']), ''), (self.tex('Item/ItemIcon/item_icon_' + r['model_id']), 'Mảnh')], 'Nhân Hoàng', 9,
-                          lambda r: [self.the_duyen(dnh, r['model_id'], {})])
+                          lambda r: [self.the_duyen(dnh, r['model_id'], {}),
+                                     self.o('Mảnh nâng cấp', self._manh_bac(nh_manh.get(r['model_id'])), moi=False)])
         self.bang_co_hien('km', r'(100\d{3})\d{3}', 'kỳ mưu', 'Stratagem_StratagemDevil', 'skill_id', 'isshow', 'Kỳ Mưu', SAO05,
-                          lambda r: [(self.tex('Stratagem/Texture/' + r['draw']), ''), (self.tex('Item/ItemIcon/item_icon_' + r['model_id']), 'Mảnh')], 'Kỳ Mưu', 9)
+                          lambda r: [(self.tex('Stratagem/Texture/' + r['draw']), ''), (self.tex('Item/ItemIcon/item_icon_' + r['model_id']), 'Mảnh')], 'Kỳ Mưu', 9,
+                          lambda r: [self.o('Mảnh nâng cấp', self._manh_bac(km_manh.get(r['model_id'])), moi=False)])
         co = {r['model_id'] for r in hang(self.T, 'Stratagem_StratagemDevil')}
         for r in hang(self.T, 'Item_StratagemPieces'):
             if r['id'] not in co:
@@ -431,13 +530,8 @@ class Do:
             set_bacs = tv_sk.get(r['job'], {}).get('4', [])
             if set_bacs:
                 kn.append(self.o('Skill bộ (đủ 4 món)', set_bacs, moi=False))
-            m = tv_manh.get(r['id'], {})
-            if m:
-                tich = m.get('mo_khoa', 0)
-                bm = [['Mở khóa', '%d mảnh' % m['mo_khoa']]] if 'mo_khoa' in m else []
-                for s in sorted(k for k in m if k != 'mo_khoa'):
-                    tich += m[s]
-                    bm.append(['Lên %d sao' % s, '%d mảnh (tổng: %d)' % (m[s], tich)])
+            bm = self._manh_bac(tv_manh.get(r['id']))
+            if bm:
                 kn.append(self.o('Mảnh nâng cấp', bm, moi=False))
             self.them('tv:' + r['id'], r['id'] in tv, chu(r['name']), [x for x in kn if x],
                       [(self.tex('Item/ItemIcon/item_icon_' + r['icon']), '')], phu='Dành cho ' + NGHE.get(r['job'], '?'), cancu='bảng Thần Võ của game')
