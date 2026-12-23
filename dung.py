@@ -67,6 +67,60 @@ def ma_hoa(d, khoa):
     return chung.encrypt(k, padding.OAEP(padding.MGF1(h), h, None)) + iv + AESGCM(k).encrypt(iv, gzip.compress(json.dumps(d, ensure_ascii=False, separators=(',', ':')).encode('utf-8')), None)
 
 
+def spine_site(d):
+    """Tải và chép dữ liệu Spine thô vào _site/spine/ cho trình xem động."""
+    from concurrent.futures import ThreadPoolExecutor
+    from PIL import Image
+    k = kho.Kho()
+    k.tim()
+    sp_goi = k.goi('Spine')
+    beauty = {}
+    for (duong, loai), (u, v) in sp_goi.items():
+        if not duong.startswith('Beauty/'):
+            continue
+        ten = duong.split('/')[1]
+        beauty.setdefault(ten, {})[loai] = duong
+    spine_map = {}
+    for t in d['the']:
+        for h in t['hinh']:
+            f = h.get('f', '')
+            if f.startswith('sp_beauty_'):
+                name = f.split('.')[0][3:]
+                if name in beauty:
+                    spine_map[t['khoa']] = name
+                break
+    if not spine_map:
+        return
+    os.makedirs(SITE + '/spine', exist_ok=True)
+    manifest = {}
+
+    def tai_mot(item):
+        khoa, ten = item
+        info = beauty[ten]
+        try:
+            skel = k.tai('Spine', info['sp.SkeletonData'], 'sp.SkeletonData')
+            atlas = k.tai('Spine', info['cc.Asset'], 'cc.Asset')
+            tex = k.tai('Spine', info['cc.Texture2D'], 'cc.Texture2D')
+            if not skel or not atlas or not tex:
+                return khoa, ten, False
+            shutil.copyfile(skel, SITE + '/spine/' + ten + '.skel')
+            shutil.copyfile(atlas, SITE + '/spine/' + ten + '.atlas')
+            im = Image.open(tex).convert('RGBA')
+            im.thumbnail((1024, 1024))
+            im.save(SITE + '/spine/' + ten + '.webp', 'WEBP', quality=85)
+            return khoa, ten, True
+        except Exception as e:
+            print('Spine %s: %s' % (ten, repr(e)[:120]))
+            return khoa, ten, False
+
+    with ThreadPoolExecutor(8) as ex:
+        for khoa, ten, ok in ex.map(tai_mot, spine_map.items()):
+            if ok:
+                manifest[khoa] = ten
+    kho.ghi(SITE + '/spine/manifest.json', json.dumps(manifest))
+    print('Spine: %d/%d tướng' % (len(manifest), len(spine_map)))
+
+
 def dung_site(d, html, khoa):
     shutil.rmtree(SITE, ignore_errors=True)
     os.makedirs(SITE + '/media')
@@ -77,6 +131,10 @@ def dung_site(d, html, khoa):
     for f in os.listdir(capnhat.MEDIA):                                    # tệp của bản cũ: bỏ để bộ nhớ tạm không phình
         if f not in dung:
             os.remove(capnhat.MEDIA + '/' + f)
+    spine_site(d)
+    spine_js = GOC + '/sapramat/web/spine.js'
+    if os.path.exists(spine_js):
+        shutil.copyfile(spine_js, SITE + '/spine.js')
     kho.ghi(SITE + '/index.html', html)
     with open(SITE + '/trang.kin', 'wb') as f:
         f.write(ma_hoa(d, khoa))
