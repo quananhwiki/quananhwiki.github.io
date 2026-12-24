@@ -45,22 +45,11 @@ def rieng():
 
 # ---- hình
 def cat(im, dau=0.0):
-    """Bỏ phần trống và các chấm lẻ nằm xa hình chính."""
-    import numpy as np
+    """Cắt phần trong suốt quanh hình, giữ toàn bộ pixel visible."""
     if dau:
         im = im.crop((0, int(im.size[1] * dau), *im.size))
-    a = np.asarray(im)[..., 3] > 40
-    if not a.any():
-        return im
-
-    def lon(v, w):
-        ix = np.flatnonzero(v)
-        g = np.split(ix, np.flatnonzero(np.diff(ix) > 25) + 1)
-        return max(g, key=lambda q: w[q].sum())
-    x = lon(a.any(0), a.sum(0))
-    b = a[:, x[0]:x[-1] + 1]
-    y = lon(b.any(1), b.sum(1))
-    return im.crop((int(x[0]), int(y[0]), int(x[-1]) + 1, int(y[-1]) + 1))
+    bb = im.getchannel('A').getbbox()
+    return im.crop(bb) if bb else im
 
 
 def ve(viec):
@@ -71,8 +60,8 @@ def ve(viec):
     try:
         mohinh.render(tep, tam, cao)
         im = cat(Image.open(tam).convert('RGBA'), dau)
-        im.thumbnail((760, 760))
-        im.save(ra + '.tmp', 'WEBP', quality=86)
+        im.thumbnail((1024, 1024))
+        im.save(ra + '.tmp', 'WEBP', quality=90)
         os.replace(ra + '.tmp', ra)
         return None
     except Exception as e:
@@ -117,7 +106,7 @@ def lay_tep(k, can):
                 if not os.path.exists(MEDIA + '/' + ten):
                     im = Image.open(k.tai(b, duong, 'cc.Texture2D')).convert('RGBA')
                     im = im.crop(im.getchannel('A').getbbox() or (0, 0, *im.size))
-                    im.thumbnail((1600, 1600) if n == NEN else (640, 640))
+                    im.thumbnail((1600, 1600) if n == NEN else (900, 900))
                     im.save(MEDIA + '/' + ten + '.tmp', 'WEBP', quality=88)
                     os.replace(MEDIA + '/' + ten + '.tmp', MEDIA + '/' + ten)
                 return khoa, ten, None
@@ -139,10 +128,10 @@ def lay_tep(k, can):
             p = sp[n]
             u, v = k.goi('Spine')[(p, 'sp.SkeletonData')]
             u2, v2 = k.goi('Spine').get((p, 'cc.Texture2D'), ('', ''))
-            ten = 'sp_%s.%s.%s.webp' % (n, v, v2)
+            ten = 'sp2_%s.%s.%s.webp' % (n, v, v2)
             if os.path.exists(MEDIA + '/' + ten):
                 return khoa, ten, None
-            return khoa, ten, ((k.tai('Spine', p, 'sp.SkeletonData'), k.tai('Spine', p, 'cc.Asset'), k.tai('Spine', p, 'cc.Texture2D')), MEDIA + '/' + ten, 1900 if n.startswith('fight_') else 1000, CAT.get(n, 0))
+            return khoa, ten, ((k.tai('Spine', p, 'sp.SkeletonData'), k.tai('Spine', p, 'cc.Asset'), k.tai('Spine', p, 'cc.Texture2D')), MEDIA + '/' + ten, 1900 if n.startswith('fight_') else 1400, CAT.get(n, 0))
         except Exception as e:
             loi.append('%s: %s' % (khoa, repr(e)[:120]))
             return khoa, None, None

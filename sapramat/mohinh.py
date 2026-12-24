@@ -120,12 +120,18 @@ def one(tep,ms,skip=()):
             if isinstance(V,tuple): B=W[s['bone']]; P=[(B[0]*V[j]+B[1]*V[j+1]+B[4],B[2]*V[j]+B[3]*V[j+1]+B[5]) for j in range(0,len(V),2)]
             else: P=[(sum(((W[b][0]*x+W[b][1]*y+W[b][4])*q for b,x,y,q in z)),sum(((W[b][2]*x+W[b][3]*y+W[b][5])*q for b,x,y,q in z))) for z in V]
         U=[]
+        is_mesh = a['type'] != 0
         for j in range(0,len(uv),2):
             p_,q_=uv[j],uv[j+1]
-            if rt==90: U.append((rx-(oh-oy-h)+q_*oh, ry-(ow-ox-w)+(1-p_)*ow))
-            elif rt==180: U.append((rx-(ow-ox-w)+(1-p_)*ow, ry-oy+(1-q_)*oh))
-            elif rt==270: U.append((rx-oy+(1-q_)*oh, ry-ox+p_*ow))
-            else: U.append((rx-ox+p_*ow, ry-(oh-oy-h)+q_*oh))
+            if is_mesh:
+                if rt==90: U.append((rx+q_*h, ry+(1-p_)*w))
+                elif rt==270: U.append((rx+(1-q_)*h, ry+p_*w))
+                else: U.append((rx+p_*w, ry+q_*h))
+            else:
+                if rt==90: U.append((rx-(oh-oy-h)+q_*oh, ry-(ow-ox-w)+(1-p_)*ow))
+                elif rt==180: U.append((rx-(ow-ox-w)+(1-p_)*ow, ry-oy+(1-q_)*oh))
+                elif rt==270: U.append((rx-oy+(1-q_)*oh, ry-ox+p_*ow))
+                else: U.append((rx-ox+p_*ow, ry-(oh-oy-h)+q_*oh))
         c1,c2=s['color'],a['color']; col=[((c1>>q&255)/255)*((c2>>q&255)/255) for q in(24,16,8,0)]
         if col[3]>0.01: ms.append((s['name'],np.array(P),np.array(U)*[sxT,syT],tri,col,s['blend'],T))
 def draw(ms,out,H):
