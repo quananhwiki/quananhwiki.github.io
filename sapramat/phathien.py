@@ -226,8 +226,8 @@ class Do:
                       self.o('Mảnh nâng sao', self._manh_bac(thu_manh.get(mid_)), moi=False)]
             bac_data = thu_bac.get(mid_)
             if bac_data:
-                bac_list = [['★' * min(s, 5) + ' %d sao' % s, '%d mảnh' % v] for s, v in sorted(bac_data.items()) if v]
-                kn_thu.append(self.o('Mảnh nâng bậc', bac_list, moi=False))
+                bac_list = [['%d sao' % (s + 1), '%d mảnh' % v] for s, v in sorted(bac_data.items()) if v]
+                kn_thu.append(self.o('Mảnh nâng bậc trước khi lên sao', bac_list, moi=False))
             if thu_ref.get(mid_):
                 kn_thu.append(self.o('Cộng hưởng Vô Song', thu_ref[mid_], moi=False))
             if thu_scroll_cls_o:
@@ -308,18 +308,32 @@ class Do:
             if re.fullmatch(r'4\d{6}', i):
                 G.setdefault(i[:4] + '00', {}).setdefault(i[4], []).append(i)
         han = self.han_chien()
-        # Nâng sao tướng (chung tất cả)
-        nang_sao = []
-        for rs in sorted(hang(self.T, 'HeroResolve_ResolveStar'), key=lambda x: int(x['id'])):
-            cs = []
-            for p in rs['compose'].split('#'):
-                ps = p.split(':')
-                if len(ps) == 3 and int(ps[2]):
-                    cs.append('%s ×%s' % (items_name.get(ps[1], ps[1]), ps[2]))
-            s = int(rs['id'])
-            sao = '★' * min(s, 10) + ('+%d' % (s - 10) if s > 10 else '')
-            nang_sao.append(['%s %d sao' % (sao, s), ' + '.join(cs)])
-        nang_sao_o = self.o('Nâng sao', nang_sao, moi=False) if nang_sao else None
+        # Nâng sao: dòng sao N ghi chi phí để lên sao N+1; từ 14 sao trở đi chia thành nhiều bước ở bảng HeroStage
+        phe = {'0': 'tướng', '1': 'tướng Ngụy', '2': 'tướng Thục', '3': 'tướng Ngô', '4': 'Thần tướng', '5': 'Ma tướng', '6': 'Linh tướng', '7': 'Hồn tướng'}
+        ds_tuong = {r['id']: r for r in hang(self.T, 'Hero_HeroBase')}
+
+        def can(r, cot):
+            o = []
+            for c in cot:
+                p = (r.get(c) or '').split(':')
+                if len(p) != 3 or not int(p[2]):
+                    continue
+                if not c.startswith('consume_hero') and c != 'consume_materials':
+                    o.append('%s ×%s' % (items_name.get(p[1], p[1]), p[2]))
+                elif p[0] == '7' and p[1] in ds_tuong:                          # đúng tướng này
+                    o.append('%s thẻ %s %s sao' % (p[2], chu(ds_tuong[p[1]]['name']), ds_tuong[p[1]]['star']))
+                else:
+                    o.append('%s %s %s sao bất kỳ' % (p[2], phe.get(p[0], 'tướng'), p[1]))
+            return ' + '.join(o)
+        nang_sao = {}
+        for r in ds_tuong.values():
+            v = can(r, ('consume_hero_id', 'consume_hero2_id', 'consume_materials', 'consume_grade_pellet'))
+            if v and r['next_id'] not in ('', '0'):
+                nang_sao.setdefault(r['model_id'], []).append((int(r['star']) + 1, 0, v))
+        for r in hang(self.T, 'Hero_HeroStage'):
+            v = can(r, ('consume_hero_id', 'consume_hero2_id', 'consume_grade_pellet', 'consume_special_item'))
+            if v and r['hero_id'] in ds_tuong:
+                nang_sao.setdefault(ds_tuong[r['hero_id']]['model_id'], []).append((int(r['star']) + 1, int(r['stage']), v))
         # Thức tỉnh tướng (per profession)
         thuc_tinh = {}
         for aw in sorted(hang(self.T, 'Hero_HeroAwakening'), key=lambda x: int(x['awakening_level'])):
@@ -369,8 +383,8 @@ class Do:
                 ids = sorted(g['6'])
                 ln = lien.get(h[:2], {})
                 k.append(self.kn('Kỹ năng Thần Liên', ids, ['Thần Liên cấp ' + ln[str(n + 1)] if str(n + 1) in ln else 'Bậc %d' % (n + 1) for n in range(len(ids))], True, 'linhky'))
-            if nang_sao_o:
-                k.append(nang_sao_o)
+            if nang_sao.get(h):
+                k.append(self.o('Chi phí nâng sao', [['%d sao' % a + (' · bước %d' % b if b else ''), v] for a, b, v in sorted(nang_sao[h])], moi=False))
             prof = r.get('profession', '') if r else ''
             if prof and prof in thuc_tinh:
                 k.append(self.o('Thức tỉnh (%s)' % NGHE.get(prof, prof), thuc_tinh[prof], moi=False))
@@ -469,8 +483,7 @@ class Do:
             bm.append(['Mở khóa', '%d mảnh' % tich])
         for s in sorted(k for k in m if k != 'mo_khoa'):
             tich += m[s]
-            sao = '★' * s if s <= 5 else '★×%d' % s
-            bm.append(['%s %d sao' % (sao, s), '%d mảnh (tổng: %d)' % (m[s], tich)])
+            bm.append(['%d sao' % s, '%d mảnh (tổng: %d)' % (m[s], tich)])
         return bm
 
     def cac_loai_don(self):
@@ -515,8 +528,9 @@ class Do:
             if cost and ':' in cost:
                 mid = km_dev_mid.get(r['Stratagem_id'], '')
                 if mid:
-                    km_manh.setdefault(mid, {}).setdefault(int(r['star_rating'] or 0), 0)
-                    km_manh[mid][int(r['star_rating'] or 0)] += int(cost.split(':')[-1])
+                    n = int(r['star_rating'] or 0) + 1                        # chi phí ở dòng sao N là để lên sao N+1
+                    km_manh.setdefault(mid, {}).setdefault(n, 0)
+                    km_manh[mid][n] += int(cost.split(':')[-1])
 
         # Mảnh nâng cấp: Báu Vật (cost = từ star N → N+1; unlock = mở khóa)
         bv_manh = {}
@@ -575,7 +589,7 @@ class Do:
         tv_manh = {}
         for r in hang(self.T, 'JobWeapon_WeaponUnit'):
             key = r['icon']
-            star = int(r['star'] or 0)
+            star = int(r['star'] or 0) + 1                                    # như Kỳ Mưu: chi phí để lên sao kế tiếp
             cost = r.get('upgrade_cost', '')
             ulock = r.get('ulock_cost', '')
             if cost and ':' in cost:

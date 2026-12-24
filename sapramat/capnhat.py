@@ -106,7 +106,10 @@ NENBAC = {q: ['tex', 'Item/itemDetailIcon/TexTure/daojutips_%s' % n] for q, n in
 NENBV = {q: ['kh', 'Item/quality/Treasure/tjbaowu_%s-di' % n] for q, n in ((4, 'huang'), (5, 'hong'), (8, 'wushuang'))}
 NENPHE = {q: ['tex', 'Hero/Texture/HeroBagBg/%s_bg' % n] for q, n in ((41, 'wei'), (42, 'shu'), (43, 'wu'), (44, 'shen'), (45, 'mo'), (46, 'ling'), (47, 'ling'))}
 HUY = {q: ['kh', 'Zhenying/TextTexture/ZhenYing2/' + n] for q, n in ((41, 'zhenying-wei1'), (42, 'zhenying-shu1'), (43, 'zhenying-wu1'), (44, 'zhenying-shen1'), (45, 'zhenying-mo1'), (46, 'zhenying-ling1'), (47, 'zhenying_hun1'))}
-VO = dict(khung=KHUNG, nenbac=NENBAC, nenbv=NENBV, nenphe=NENPHE, huy=HUY)
+# hình cấp sao, đúng như HeroUtils của game: vật phẩm 1-5 sao vàng, 6-10 đỏ, 11-15 xanh ngọc; tướng 1-5 lửa vàng, 6-8 lửa đỏ, từ 9 sao là huy hiệu
+SAO = {q: ['kh', n] for q, n in (('1', 'Item/equip/star/TY_dxingxing_01'), ('2', 'Item/equip/star/TY_dxingxing_02'), ('3', 'Item/equip/star/TY_dxingxing_03'), ('0', 'Item/equip/star/TY_xxingxing_hui'),
+                                 ('l1', 'Hero/SpriteFrame/GouYu/dgouyu_1'), ('l2', 'Hero/SpriteFrame/GouYu/dgouyu_2'), ('h1', 'Hero/SpriteFrame/GouYu/dgouyu_3'), ('h2', 'Hero/SpriteFrame/GouYu/dgouyu_4'), ('h3', 'Hero/SpriteFrame/GouYu/dgouyu_6'))}
+VO = dict(sao=SAO, khung=KHUNG, nenbac=NENBAC, nenbv=NENBV, nenphe=NENPHE, huy=HUY)
 CAT = {'beauty_hun_daqiao_bscs': 0.305}                                  # tranh trang phục này có dải trang trí thừa phía trên
 
 
@@ -117,7 +120,7 @@ def lay_tep(k, can):
     sp = {p.split('/')[-1]: p for p, t in k.goi('Spine') if t == 'sp.SkeletonData'}
     ra, vet, loi = {}, [], []
 
-    def mot(x):
+    def mot(x, lan=0):
         kieu, n = x
         khoa = kieu + ':' + n
         try:
@@ -171,6 +174,9 @@ def lay_tep(k, can):
                 return khoa, ten, None
             return khoa, ten, ((k.tai('Spine', p, 'sp.SkeletonData'), k.tai('Spine', p, 'cc.Asset'), k.tai('Spine', p, 'cc.Texture2D')), MEDIA + '/' + ten, CAT.get(n, 0))
         except Exception as e:
+            if lan < 3 and not isinstance(e, KeyError):                       # tải hụt giữa chừng: nghỉ một chút rồi tải lại (KeyError là game không có tệp đó)
+                time.sleep(2 + 4 * lan)
+                return mot(x, lan + 1)
             loi.append('%s: %s' % (khoa, repr(e)[:120]))
             return khoa, None, None
     with ThreadPoolExecutor(10) as ex:
