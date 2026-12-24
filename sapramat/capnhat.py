@@ -45,11 +45,42 @@ def rieng():
 
 # ---- hình
 def cat(im, dau=0.0):
-    """Cắt phần trong suốt quanh hình, giữ toàn bộ pixel visible."""
+    """Cắt phần trong suốt quanh hình. Mảng rời đủ lớn (vũ khí, xích, hiệu ứng) được giữ, chỉ bỏ chấm lẻ ở rìa."""
+    import numpy as np
     if dau:
         im = im.crop((0, int(im.size[1] * dau), *im.size))
-    bb = im.getchannel('A').getbbox()
-    return im.crop(bb) if bb else im
+    a = np.asarray(im)[..., 3] > 24
+    o = max(1, max(a.shape) // 180)
+    h, w = -(-a.shape[0] // o), -(-a.shape[1] // o)
+    n = np.pad(a, ((0, h * o - a.shape[0]), (0, w * o - a.shape[1]))).reshape(h, o, w, o).sum((1, 3))
+    con, giu = n > 0, []
+    for y0, x0 in np.argwhere(con):
+        if not con[y0, x0]:
+            continue
+        con[y0, x0] = False
+        cho, nhom = [(y0, x0)], []
+        while cho:
+            y, x = cho.pop()
+            nhom.append((y, x))
+            for i in range(max(0, y - 1), min(h, y + 2)):
+                for j in range(max(0, x - 1), min(w, x + 2)):
+                    if con[i, j]:
+                        con[i, j] = False
+                        cho.append((i, j))
+        giu.append((sum(int(n[p]) for p in nhom), nhom))
+    tong = sum(x[0] for x in giu)
+    if not tong:
+        return im
+    chinh = np.array(max(giu, key=lambda x: x[0])[1])
+    lo, hi, xa = chinh.min(0), chinh.max(0), max(h, w) * .06
+
+    def gan(nhom):
+        q = np.array(nhom)
+        return max((lo - q.max(0)).max(), (q.min(0) - hi).max()) <= xa
+    o_ = np.array([p for dt, nhom in giu if dt >= tong * .03 or dt >= tong * .002 and gan(nhom) for p in nhom])
+    (y0, x0), (y1, x1) = o_.min(0) * o, (o_.max(0) + 1) * o
+    im = im.crop((int(x0), int(y0), min(int(x1), im.size[0]), min(int(y1), im.size[1])))
+    return im.crop(im.getchannel('A').getbbox())
 
 
 def ve(viec):
@@ -103,7 +134,7 @@ def lay_tep(k, can):
                 b, duong = n.split(':', 1) if ':' in n else ('comBundle', n)
                 u, v = k.goi(b)[(duong, 'cc.Texture2D')]
                 ten = '%s.%s.webp' % (u, v)
-                if not os.path.exists(MEDIA + '/' + ten):
+                if not os.path.exists(MEDIA + '/' + ten) or max(Image.open(MEDIA + '/' + ten).size) == 640:   # 640 là trần cũ, vẽ lại cho nét
                     im = Image.open(k.tai(b, duong, 'cc.Texture2D')).convert('RGBA')
                     im = im.crop(im.getchannel('A').getbbox() or (0, 0, *im.size))
                     im.thumbnail((1600, 1600) if n == NEN else (900, 900))
@@ -128,7 +159,7 @@ def lay_tep(k, can):
             p = sp[n]
             u, v = k.goi('Spine')[(p, 'sp.SkeletonData')]
             u2, v2 = k.goi('Spine').get((p, 'cc.Texture2D'), ('', ''))
-            ten = 'sp2_%s.%s.%s.webp' % (n, v, v2)
+            ten = 'sp3_%s.%s.%s.webp' % (n, v, v2)
             if os.path.exists(MEDIA + '/' + ten):
                 return khoa, ten, None
             return khoa, ten, ((k.tai('Spine', p, 'sp.SkeletonData'), k.tai('Spine', p, 'cc.Asset'), k.tai('Spine', p, 'cc.Texture2D')), MEDIA + '/' + ten, 1900 if n.startswith('fight_') else 1400, CAT.get(n, 0))
