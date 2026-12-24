@@ -43,6 +43,7 @@ jobs:
             sapramat/du_lieu/tailieu
             sapramat/du_lieu/goi
             sapramat/du_lieu/trang.json
+            sapramat/du_lieu/dang.json
           key: wiki-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: wiki-
       - uses: actions/cache/restore@v6
@@ -77,6 +78,7 @@ jobs:
             sapramat/du_lieu/tailieu
             sapramat/du_lieu/goi
             sapramat/du_lieu/trang.json
+            sapramat/du_lieu/dang.json
           key: wiki-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Ghi lại lịch sử thay đổi
         run: |

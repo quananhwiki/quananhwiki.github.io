@@ -335,9 +335,7 @@ class Do:
             self.them('tuong:' + h, bool(r), ten, k, H, V, phu=bac, dd=chu(r.get('type_desc')), cancu='tên ghi trong bảng vũ khí riêng' if w else 'bảng tướng của game')
             self.the['tuong:' + h]['nghe'] = NGHE.get(r.get('profession'), '')
             self.goc_hinh['tuong:' + h] = (r.get('painting') or ('beauty_' + tt if pa else ''), r.get('voice') or (tt if pa else ''))
-            # ngày mở sự kiện nếu có; tướng có từ đầu xếp theo số trong sổ tay (số lớn ra trước)
-            m, so = re.match(r'(\d+)/(\d+)/(\d+)', r.get('eventonly') or ''), int(r.get('show_in_handbook') or 0)
-            self.xep('tuong:' + h, q, (1, int(m[1]) * 372 + int(m[2]) * 31 + int(m[3]), h) if m else (0, -so, h) if so > 148 or q <= 40 else (2, 0, h))
+            self.xep('tuong:' + h, q, int(h))
 
     _GIONG_RE = re.compile(r'_(show_?\d+|talk(?:_\d+)?|attack(?:_\d+)?|skill\d+(?:_\d+)?)$')
     _GIONG_GR = re.compile(r'^(.*?)_?(show_?\d+|talk(?:_\d+)?|attack(?:_\d+)?|skill\d+(?:_\d+)?)$')
@@ -398,7 +396,8 @@ class Do:
             ten = chu(r['name']) if r and r.get('name') else ''
             tkn = chu(self.sk[ids[-1]]['Name'])
             q = (r or {}).get('quality') or (r or {}).get('color')
-            self.xep(loai + ':' + g, q, int(re.sub(r'\D', '', (r or {}).get('model_id') or '') or 0) if r else int(g) * 1000)
+            mid_so = int(re.sub(r'\D', '', (r or {}).get('model_id') or '') or 0) if r else 0
+            self.xep(loai + ':' + g, q, mid_so if mid_so else 10**9 + int(g) * 1000)
             self.them(loai + ':' + g, bool(r) and r.get(cot_hien, '1') != '0', ten, [self.kn(nhankn, ids, nhan)] + (them(r) if r and them else []), hinh(r) if r else [],
                       cancu='bảng %s của game' % kieu)
             t = self.the[loai + ':' + g]
