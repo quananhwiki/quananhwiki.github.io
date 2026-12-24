@@ -10,12 +10,13 @@ import re
 
 import tailieu
 from kho import hang
+from tinhnang import TinhNang
 
 HAN = re.compile('[\u4e00-\u9fff]')
 DICH = [('基础攻击', 'Tấn công cơ bản '), ('基础生命', 'HP cơ bản '), ('伤害加成', 'Tăng Sát Thương '), ('普攻', 'Công Thường'),
         ('对敌方单体造成攻击力100%的伤害。', 'Gây Sát Thương bằng 100% Công lên 1 mục tiêu địch')]
 LOAI = [('thu', 'Thần Thú'), ('yl', 'Yêu Linh'), ('tuong', 'Tướng'), ('cn', 'Cẩm Nang'), ('bv', 'Báu Vật'), ('nt', 'Ngọc Tỷ'),
-        ('nh', 'Nhân Hoàng'), ('km', 'Kỳ Mưu'), ('tv', 'Thần Võ'), ('cv', 'Cổ Vật'), ('cm', 'Chiến Mã'), ('bc', 'Bảo Châu'), ('tb', 'Trang Bị'), ('nc', 'Nhân Vật Chính'), ('quai', 'Quái'), ('khac', 'Khác')]
+        ('nh', 'Nhân Hoàng'), ('km', 'Kỳ Mưu'), ('tv', 'Thần Võ'), ('cv', 'Cổ Vật'), ('cm', 'Chiến Mã'), ('bc', 'Bảo Châu'), ('tb', 'Trang Bị'), ('tn', 'Tính Năng'), ('nc', 'Nhân Vật Chính'), ('quai', 'Quái'), ('khac', 'Khác')]
 SAO05 = ['%d sao' % i for i in range(6)]
 CAP6 = ['Cấp %d' % i for i in range(1, 7)]
 SAO_YL = ['%d sao' % i for i in (0, 3, 6, 9, 12, 15)]
@@ -39,7 +40,9 @@ def chu(s):
     return re.sub(r'[ \t]+', ' ', s).strip(' &')
 
 
-class Do:
+class Do(TinhNang):
+    _chu = staticmethod(chu)
+
     def __init__(self, T, rieng=None, tep=None, tl=None):
         self.TL = tl or {}
         """T: các bảng; rieng: ten_rieng.json; tep: {tên gói: tập (đường dẫn, loại)} để biết món nào có ảnh, giọng."""
@@ -852,7 +855,7 @@ class Do:
         for r in hang(self.T, 'Text_Instruction'):
             v = list(r.values())
             if v[1] == nhom and (chi is None or v[0] in chi):
-                nd = re.sub(r'(^|& ?)\s*\d+\s*[,.]\s*', r'\1', chu(re.sub(r'<br/?>', '', re.sub(r'</?color[^>]*>', ' ', v[4]))))
+                nd = re.sub(r'(^|& ?)\s*\d+\s*[,.]\s*', r'\1', chu(re.sub(r'<br ?/?>(?!\s*(&|$))', '&', re.sub(r'</?color[^>]*>', ' ', v[4]))))
                 o.append([chu(re.sub(r'^\S+√', '', v[3])) or 'Cách dùng', nd])
         q = self.o('Cách hoạt động', o)
         if q:
@@ -1355,7 +1358,7 @@ class Do:
                     t.update(ten='Bảo Châu số %d' % (int(g) - 13000), nhan='chua')
 
     def tat_ca(self):
-        for f in (self.thu, self.yl, self.tuong, self.tuong_an, self.cac_loai_don, self.trang_phuc, self.co_vat, self.tinh_chau, self.trang_bi, self.nhan_vat, self.le):
+        for f in (self.thu, self.yl, self.tuong, self.tuong_an, self.cac_loai_don, self.trang_phuc, self.co_vat, self.tinh_chau, self.trang_bi, self.tinh_nang, self.nhan_vat, self.le):
             f()
         for k, r in self.R.items():                                          # món chỉ có hình, không có kỹ năng
             if k.startswith('hinh:'):
@@ -1401,7 +1404,7 @@ class Do:
                 t['bac'] = '' if q is None else TUONG.get(q, '') if l == 'tuong' else PHAM.get(q, 'Phẩm chất %d' % q)
                 t['bac'] = t.get('tl_bac') or t['bac']
                 t['_tt'] = (not t['hien'], ve.get(t['sukien'].lower(), 1e9) if not t['hien'] and t['sukien'] else 1e9, 1e9 if t['hien'] else t.get('tl_stt', 1e9), tt if isinstance(tt, tuple) else (0, tt, ''))
-            for i, t in enumerate(sorted(L, key=lambda t: (0 if l == 'tb' else -t['hang'], t['_tt'], t['khoa']))):
+            for i, t in enumerate(sorted(L, key=lambda t: (0 if l in ('tb', 'tn') else -t['hang'], t['_tt'], t['khoa']))):
                 t['tt'] = i
             for i, t in enumerate(sorted(L, key=lambda t: (t['_tt'], t['khoa']))):           # dòng thời gian của cả loại: cho nút Ra trước, Ra sau
                 t['lich'] = i

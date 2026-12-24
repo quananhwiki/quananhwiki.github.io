@@ -168,9 +168,10 @@ def lay_tep(k, can):
                     os.replace(MEDIA + '/' + ten + '.tmp', MEDIA + '/' + ten)
                 return khoa, ten, None
             if kieu == 'kh':
-                ten = 'kh_%s.%s.webp' % (n.split('/')[-1], k.vers['comBundle'])
+                b, duong = n.split(':', 1) if ':' in n else ('comBundle', n)
+                ten = 'kh_%s%s.%s.webp' % (b + '-' if ':' in n else '', duong.split('/')[-1], k.vers[b])
                 if not os.path.exists(MEDIA + '/' + ten):
-                    im = k.khung('comBundle', n)
+                    im = k.khung(b, duong)
                     im.save(MEDIA + '/' + ten + '.tmp', 'WEBP', quality=90)
                     os.replace(MEDIA + '/' + ten + '.tmp', MEDIA + '/' + ten)
                 return khoa, ten, None
