@@ -141,6 +141,32 @@ def lay_tep(k, can):
                     im.save(MEDIA + '/' + ten + '.tmp', 'WEBP', quality=88)
                     os.replace(MEDIA + '/' + ten + '.tmp', MEDIA + '/' + ten)
                 return khoa, ten, None
+            if kieu == 'dk':                                              # Danh Khí "loại_màu": khung nền + đá theo phẩm + ký hiệu của loại, như getEquipIcon của game
+                ten = 'dk_%s.%s.webp' % (n, k.vers['Emperor'])
+                if not os.path.exists(MEDIA + '/' + ten):
+                    t, q = n.split('_')
+                    nen_, da = [('bai', 'bai'), ('lv', 'lv'), ('lan', 'lan'), ('zi', 'zi'), ('cheng', 'cheng'), ('hong', 'hong'), ('jin', 'jin'), ('fen', 'fen'), ('cai', 'huan')][int(q)]
+                    o = k.khung('comBundle', 'Item/quality/Emperor/mingqi_daojupinzhik_' + nen_)
+                    for x, ty in ((k.khung('Emperor', 'SpriteFrame/equip/renhuang_mingqi_baoshi_' + da), 1.4), (k.khung('Emperor', 'SpriteFrame/equip/renhuang_mingqi_tuan_%02d' % int(t)), 1.45)):
+                        x = x.resize((round(x.width * ty), round(x.height * ty)), Image.Resampling.LANCZOS)
+                        o.alpha_composite(x, ((o.width - x.width) // 2, (o.height - x.height) // 2))
+                    o = o.crop((14, 14, o.width - 14, o.height - 14))                     # bỏ viền mờ quanh khung cho hình to hơn
+                    o.save(MEDIA + '/' + ten + '.tmp', 'WEBP', quality=90)
+                    os.replace(MEDIA + '/' + ten + '.tmp', MEDIA + '/' + ten)
+                return khoa, ten, None
+            if kieu == 'bp':                                              # mảnh Binh Pháp "bộ_mảnh_phẩm": hình mảnh + khung phẩm xoay theo mảnh, như PB_WarpathItem của game
+                ten = 'bp_%s.%s.webp' % (n, k.vers['comBundle'])
+                if not os.path.exists(MEDIA + '/' + ten):
+                    b, m, q = n.split('_')
+                    im = k.khung('comBundle', 'Item/warpathIcon/zhanyi_%s_%s' % (b, m))
+                    kh = k.khung('comBundle', 'Item/quality/' + {'1': 'TY_zykuang_lv', '2': 'TY_zykuang_lan', '3': 'TY_zykuang_zi', '4': 'TY_zykuang_cheng', '5': 'TY_zhanyi_hong', '8': 'TY_zykuang_wushuang'}[q])
+                    kh = kh.rotate({'1': -90, '2': 180, '3': 90, '4': 0}[m], expand=True)
+                    o = Image.new('RGBA', (max(im.width, kh.width), max(im.height, kh.height)))
+                    for x in (im, kh):
+                        o.alpha_composite(x, ((o.width - x.width) // 2, (o.height - x.height) // 2))
+                    o.save(MEDIA + '/' + ten + '.tmp', 'WEBP', quality=90)
+                    os.replace(MEDIA + '/' + ten + '.tmp', MEDIA + '/' + ten)
+                return khoa, ten, None
             if kieu == 'kh':
                 ten = 'kh_%s.%s.webp' % (n.split('/')[-1], k.vers['comBundle'])
                 if not os.path.exists(MEDIA + '/' + ten):
@@ -299,7 +325,7 @@ def cap_nhat(k=None, goc=None, ngay=None, ngay_goc=None, bat_buoc=False):
         o = []
         for t in L:
             for t in [t] + t.get('skin', []):
-                o += [x['f'] for x in t['hinh']] + [['hc', x['f'][1]] for x in t['hinh'] if x['f'][0] == 'sp'] + [g['f'] for g in t['giong'] if g['f']] + [q['icon'] for q in t['kynang'] if q['icon']] + [a for q in t['kynang'] for a in q.get('anh', []) if a] + list(t.get('vt', {}).values()) + ([t['nen']] if t.get('nen') else [])
+                o += [x['f'] for x in t['hinh']] + [['hc', x['f'][1]] for x in t['hinh'] if x['f'][0] == 'sp'] + [g['f'] for g in t['giong'] if g['f']] + [q['icon'] for q in t['kynang'] if q['icon']] + [a for q in t['kynang'] for a in q.get('anh', []) if a] + list(t.get('vt', {}).values()) + list(t.get('htt', {}).values()) + ([t['nen']] if t.get('nen') else [])
         return o
 
     def ghi_trang(m, loi):
@@ -334,8 +360,9 @@ def cap_nhat(k=None, goc=None, ngay=None, ngay_goc=None, bat_buoc=False):
                     q['icon'] = F(q['icon'])
                     if 'anh' in q:
                         q['anh'] = [F(a) for a in q['anh']]
-                if x_.get('vt'):
-                    x_['vt'] = {n: F(f) for n, f in x_['vt'].items() if F(f)}
+                for v_ in ('vt', 'htt'):
+                    if x_.get(v_):
+                        x_[v_] = {n: F(f) for n, f in x_[v_].items() if F(f)}
                 if x_.get('nen'):
                     x_['nen'] = F(x_['nen'])
             t.update(dau=dau[t['khoa']], mo=vua.get(t['khoa']) if t['hien'] else None)
