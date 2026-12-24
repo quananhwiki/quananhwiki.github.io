@@ -299,7 +299,7 @@ def cap_nhat(k=None, goc=None, ngay=None, ngay_goc=None, bat_buoc=False):
         o = []
         for t in L:
             for t in [t] + t.get('skin', []):
-                o += [x['f'] for x in t['hinh']] + [['hc', x['f'][1]] for x in t['hinh'] if x['f'][0] == 'sp'] + [g['f'] for g in t['giong'] if g['f']] + [q['icon'] for q in t['kynang'] if q['icon']] + ([t['nen']] if t.get('nen') else [])
+                o += [x['f'] for x in t['hinh']] + [['hc', x['f'][1]] for x in t['hinh'] if x['f'][0] == 'sp'] + [g['f'] for g in t['giong'] if g['f']] + [q['icon'] for q in t['kynang'] if q['icon']] + [a for q in t['kynang'] for a in q.get('anh', []) if a] + list(t.get('vt', {}).values()) + ([t['nen']] if t.get('nen') else [])
         return o
 
     def ghi_trang(m, loi):
@@ -332,6 +332,10 @@ def cap_nhat(k=None, goc=None, ngay=None, ngay_goc=None, bat_buoc=False):
                         g['ten'] = g['ten'][:-11]
                 for q in x_['kynang']:
                     q['icon'] = F(q['icon'])
+                    if 'anh' in q:
+                        q['anh'] = [F(a) for a in q['anh']]
+                if x_.get('vt'):
+                    x_['vt'] = {n: F(f) for n, f in x_['vt'].items() if F(f)}
                 if x_.get('nen'):
                     x_['nen'] = F(x_['nen'])
             t.update(dau=dau[t['khoa']], mo=vua.get(t['khoa']) if t['hien'] else None)

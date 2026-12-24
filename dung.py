@@ -32,7 +32,7 @@ def tep_dung(d):
     o = {d.get('nen')} | {f for v in d['vo'].values() for f in v.values()} | {x['f'] for x in d['le']}
     for t in d['the']:
         for x in [t] + t.get('skin', []):
-            o |= {h['f'] for h in x['hinh'] + x['giong']} | {h['hc'] + d_ for h in x['hinh'] if h.get('hc') for d_ in ('.bin', '.webp')} | {q['icon'] for q in x['kynang']} | {x.get('nen')}
+            o |= {h['f'] for h in x['hinh'] + x['giong']} | {h['hc'] + d_ for h in x['hinh'] if h.get('hc') for d_ in ('.bin', '.webp')} | {q['icon'] for q in x['kynang']} | {a for q in x['kynang'] for a in q.get('anh', [])} | set(x.get('vt', {}).values()) | {x.get('nen')}
     return o - {None}
 
 

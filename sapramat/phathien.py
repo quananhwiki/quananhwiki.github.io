@@ -804,6 +804,43 @@ class Do:
     def phan(w, tong):
         return '%g%%' % round(100 * w / tong, 2) if tong else ''
 
+    @staticmethod
+    def ph(phan, *ds, nhom=''):
+        """Xếp các khối vào một thẻ (và một nhóm con) của trang."""
+        o = [q for q in ds if q]
+        for q in o:
+            q['phan'] = phan
+            if nhom:
+                q['nhom'] = nhom
+        return o
+
+    def chon(self, loai, muc, md=-1, to=True):
+        """Khối bấm chọn từng bậc: muc = [dict(nhan, ten, anh, pc, dong=[[nhãn, chữ]], bc=[[tiêu đề, cột, dòng]])]; md = bậc mở sẵn; to = đổi luôn hình lớn của trang."""
+        muc = [m for m in muc if m]
+        if not muc:
+            return None
+        return dict(ten='', loai=loai, chon=1, moi=False, tab='kynang', ghichu='', icon=None, to=int(to), md=md % len(muc), bac=[[m['nhan'], '&'.join('%s¦%s' % (a, b) for a, b in m.get('dong', []) if b)] for m in muc],
+                    tens=[m.get('ten') or m['nhan'] for m in muc], anh=[m.get('anh') for m in muc], pc=[m.get('pc', -1) for m in muc], sao=[int(m.get('sao') or 0) for m in muc], bc=[[[t, c, [[str(x) for x in r] for r in h]] for t, c, h in m.get('bc', []) if h] for m in muc])
+
+    def hinh_kn(self, i):
+        return self.tex('Skill/SkillIcon/' + i, 'Skill/SkillIcon/' + i[:-1] + '0', 'Skill/SkillIcon/' + i[:-2] + '00')
+
+    def vat_tu(self, k):
+        """{tên nguyên liệu: hình} cho mọi món được nhắc trong các khối."""
+        if not hasattr(self, '_hvt'):
+            self._hvt = {}
+            for b in ('Item_ItemBase', 'equip_Equip', 'Wraiths_WraithsEquip', 'TigerPendant_TigerPendant', 'TigerPendant_Print'):
+                for r in hang(self.T, b):
+                    f = 'Item/ItemIcon/item_icon_' + (r.get('icon') or r['id'])
+                    if f in self.anh and not chu(r['name']).isdigit():
+                        self._hvt.setdefault(chu(r['name']), f)
+        c = ' '.join([y for q in k for b in q['bac'] for y in b] + [y for q in k for m in q.get('bc', []) for t in m for r in t[2] for y in r])
+        co = set(re.findall(r'([^¦&+:;.\d()×–→]+?) ×', c)) | set(re.findall(r'\d+ ([^¦&+:;.\d()×–→]+?)(?= \+|&|$|→)', c, re.M))
+        co = {x.strip().split(', cộng ')[-1] for x in co}
+        co |= {y for x in co for y in (re.sub(r'^.*?(?:lại|tốn|cấp|đoạn) ', '', x),)} | {b[1] for q in k for b in q['bac'] if len(b) > 1 and b[1] in self._hvt}
+        c2 = {n for n in self._hvt if n in co}
+        return {n: self.tex(self._hvt[n]) for n in sorted(c2)}
+
     def huong_dan(self, nhom, chi=None):
         """Lời hướng dẫn trong game của một tính năng."""
         o = []
@@ -812,7 +849,10 @@ class Do:
             if v[1] == nhom and (chi is None or v[0] in chi):
                 nd = re.sub(r'(^|& ?)\s*\d+\s*[,.]\s*', r'\1', chu(re.sub(r'<br/?>', '', re.sub(r'</?color[^>]*>', ' ', v[4]))))
                 o.append([chu(re.sub(r'^\S+√', '', v[3])) or 'Cách dùng', nd])
-        return self.o('Cách hoạt động', o)
+        q = self.o('Cách hoạt động', o)
+        if q:
+            q['phan'] = 'Cách dùng'
+        return q
 
     def tinh_chau(self):
         """Tinh Châu của nhân vật chính: 12 viên theo 12 con giáp, viên lẻ cho Công, viên chẵn cho HP."""
@@ -824,10 +864,9 @@ class Do:
         so = lambda n: format(n, ',').replace(',', '.')
         gt = lambda x: int(x.split(':')[2])
         ten = lambda le: ', '.join(chu(r['name']).replace(' Tinh Châu', '') for r in sorted({x['part']: x for x in C}.values(), key=lambda x: int(x['part'])) if int(r['part']) % 2 == le)
-        k = [self.huong_dan('253'),
-             self.o('Mười hai viên', [['Viên Công', ten(1)], ['Viên HP', ten(0)]]),
-             self.bang('Chỉ số gốc mỗi viên', ['Phẩm chất', 'Viên Công', 'Viên HP', 'Cường hóa tối đa', 'Dòng ngẫu nhiên', 'Tinh luyện', 'Tách ra nhận'],
-                       [[bac(x), self.ctn(x['basic_attr']), self.ctn(y['basic_attr']), 'cấp ' + x['max_level'], x['random_attr_num'] if x['random_attr_num'] not in ('', '0') else 'không', 'được' if x['can_refine'] == '1' else 'không', self.ghi_mon(self.mon(x['return'])) or 'không tách được'] for x, y in zip(A, B)])]
+        hd, nn, bn = self.huong_dan('253'), {}, {}
+        cs_ = self.bang('Chỉ số gốc mỗi viên', ['Phẩm chất', 'Viên Công', 'Viên HP', 'Cường hóa tối đa', 'Dòng ngẫu nhiên', 'Tinh luyện', 'Tách ra nhận'],
+                       [[bac(x), self.ctn(x['basic_attr']), self.ctn(y['basic_attr']), 'cấp ' + x['max_level'], x['random_attr_num'] if x['random_attr_num'] not in ('', '0') else 'không', 'được' if x['can_refine'] == '1' else 'không', self.ghi_mon(self.mon(x['return'])) or 'không tách được'] for x, y in zip(A, B)])
         # dòng ngẫu nhiên: mỗi phẩm có kho riêng
         kho_ = {}
         for r in hang(self.T, 'Crown_RandomAttrLibrary'):
@@ -843,8 +882,29 @@ class Do:
                 tong = sum(int(r['weight']) for r in kho_[m])
                 for r in kho_[m]:
                     n, v = self.ct(r['attr'])
-                    dong.setdefault(n, [self.phan(int(r['weight']), tong)] + [''] * len(ids))[i + 1] = v
-            k.append(self.bang('Dòng ngẫu nhiên của ' + ten_, ['Thuộc tính', 'Tỷ lệ ra'] + cot, [[n] + v for n, v in dong.items()]))
+                    dong.setdefault(n, [self.phan(int(r['weight']), tong)] + [''] * len(ids))[i + 1] = '+' + v
+            bn[ten_] = (cot, dong)
+            nn[ten_] = {x['random_attr_id']: [[self.ct(r['attr'])[0], '+' + self.ct(r['attr'])[1], self.phan(int(r['weight']), sum(int(y['weight']) for y in kho_[x['random_attr_id']]))] for r in kho_[x['random_attr_id']]] for x in L if x['random_attr_num'] not in ('', '0')}
+        k = self.ph('Từng bậc', self.chon('Tinh Châu từng bậc', [dict(nhan=bac(x).replace('Phẩm ', ''), ten=bac(x), anh=self.tex('Item/RoleEquip/zhuangbei_fuwenzhu' + x['color']), pc=int(x['color']), sao=x['star'],
+                dong=[['Viên Công', self.ctn(x['basic_attr'])], ['Viên HP', self.ctn(y['basic_attr'])], ['Cường hóa tối đa', 'cấp ' + x['max_level']], ['Dòng ngẫu nhiên', x['random_attr_num'] + ' dòng' if x['random_attr_num'] not in ('', '0') else 'không có, từ Phẩm Cam mới có'],
+                      ['Tinh luyện', 'được' if x['can_refine'] == '1' else 'chưa được, cần Phẩm Cam trở lên'], ['Tách ra nhận', self.ghi_mon(self.mon(x['return'])) or 'không tách được']],
+                bc=[[t, ['Thuộc tính', 'Chỉ số', 'Tỷ lệ ra'], nn[v].get(z['random_attr_id'], [])] for t, v, z in (('Dòng ngẫu nhiên viên Công', 'viên Công', x), ('Dòng ngẫu nhiên viên HP', 'viên HP', y)) if z['random_attr_num'] not in ('', '0')]) for x, y in zip(A, B)]))
+        def vien(r):
+            le = int(r['part']) % 2
+            L, loai_ = (A, 'viên Công') if le else (B, 'viên HP')
+            goc, sl = {}, {}
+            for x in L:
+                goc.setdefault(chu(x['grade_name']), []).append('+' + self.ct(x['basic_attr'])[1])
+                sl[chu(x['grade_name'])] = x['random_attr_num'] if x['random_attr_num'] not in ('', '0') else ''
+            cot, dong = bn[loai_]
+            return dict(nhan=chu(r['name']).replace(' Tinh Châu', ''), ten=chu(r['name']), anh=self.tex('Item/RoleEquip/zhuangbei_fuwen' + r['part']), dong=[
+                ['Mặc định cộng', ('Công' if le else 'HP') + ' cho toàn đội'], ['Số dòng ngẫu nhiên', ', '.join('%s: %s dòng' % (a, b) for a, b in sl.items() if b) + '; phẩm thấp hơn không có'], ['Viên cùng chỉ số', ten(le)]],
+                bc=[['Chỉ số mặc định (%s)' % ('Công' if le else 'HP'), ['Phẩm chất'] + ['%d sao' % (n + 1) for n in range(5)], [[a] + b for a, b in goc.items()]],
+                    ['Dòng ngẫu nhiên có thể ra', ['Thuộc tính', 'Tỷ lệ ra'] + cot, [[a] + b for a, b in dong.items()]]])
+        q = self.chon('Chọn viên', [vien(r) for r in sorted({x['part']: x for x in C}.values(), key=lambda x: int(x['part']))], 0, False)
+        q['mo'] = 1
+        k = self.ph('12 viên', q) + k
+        k += self.ph('So sánh các bậc', cs_)
         # cường hóa: mỗi 100 cấp tăng một mức
         U = {(r['upgrade_type'], int(r['level'])): r for r in hang(self.T, 'Crown_Upgrade')}
         moc, tong, dg = {}, {'1': 0, '2': 0}, []
@@ -857,8 +917,8 @@ class Do:
             doan = [{gt(U[t, i]['basic_attr_grow']) for i in range(c - 99, c + 1)} for t in '12']
             muc = ['+' + so(min(d)) if len(d) == 1 else '+%s đến +%s' % (so(min(d)), so(max(d))) for d in doan]
             dg.append(['Cấp %d–%d' % (c - 99, c), muc[0], muc[1], '+' + so(moc[c]['1']), '+' + so(moc[c]['2'])])
-        k += [self.bang('Chỉ số cường hóa', ['Đoạn cấp', 'Công mỗi cấp', 'HP mỗi cấp', 'Tổng Công tới mốc', 'Tổng HP tới mốc'], dg, 'Cấp cường hóa giữ theo ô, thay viên khác không mất.'),
-              self.o('Chi phí cường hóa', self.gon([(int(r['level']), self.mon(r['consume'])) for r in U.values() if r['upgrade_type'] == '1'], 50), moi=False)]
+        k += self.ph('Cường hóa', self.bang('Chỉ số cường hóa', ['Đoạn cấp', 'Công mỗi cấp', 'HP mỗi cấp', 'Tổng Công tới mốc', 'Tổng HP tới mốc'], dg, 'Cấp cường hóa giữ theo ô, thay viên khác không mất.'), nhom='Chỉ số')
+        k += self.ph('Cường hóa', self.o('Chi phí cường hóa', self.gon([(int(r['level']), self.mon(r['consume'])) for r in U.values() if r['upgrade_type'] == '1'], 50), moi=False), nhom='Chi phí')
         # tinh luyện: true_level là cấp nhỏ, cứ 10 cấp là một bậc và có thêm thiên phú
         R = {(r['refine_type'], int(r['true_level'])): r for r in hang(self.T, 'Crown_Refine')}
         tong, tp, dg = {'1': 0, '2': 0}, {'1': 0, '2': 0}, []
@@ -869,8 +929,8 @@ class Do:
             if c % 10 == 0:
                 tn = ['%s +%g%%' % (self.ct(R[t, c]['talent_attr'])[0], tp[t] / 100) for t in '12']
                 dg.append(['Bậc ' + R['1', c]['level'], '+' + so(tong['1']), tn[0], '+' + so(tong['2']), tn[1]])
-        k += [self.bang('Chỉ số tinh luyện', ['Tới bậc', 'Viên Công: tổng Công', 'Thiên phú viên Công', 'Viên HP: tổng HP', 'Thiên phú viên HP'], dg, 'Mỗi bậc gồm 10 cấp. Chỉ viên Phẩm Cam trở lên mới tinh luyện được; cấp tinh luyện giữ theo ô.'),
-              self.o('Chi phí tinh luyện', self.gon([(int(r['true_level']), self.mon(r['consume'])) for r in R.values() if r['refine_type'] == '1']), moi=False)]
+        k += self.ph('Tinh luyện', self.bang('Chỉ số tinh luyện', ['Tới bậc', 'Viên Công: tổng Công', 'Thiên phú viên Công', 'Viên HP: tổng HP', 'Thiên phú viên HP'], dg, 'Mỗi bậc gồm 10 cấp. Chỉ viên Phẩm Cam trở lên mới tinh luyện được; cấp tinh luyện giữ theo ô.'), nhom='Chỉ số')
+        k += self.ph('Tinh luyện', self.o('Chi phí tinh luyện', self.gon([(int(r['true_level']), self.mon(r['consume'])) for r in R.values() if r['refine_type'] == '1']), moi=False), nhom='Chi phí')
         # chuyên tinh: cả 12 viên cùng đạt mốc
         S = {}
         for r in hang(self.T, 'Crown_Suit'):
@@ -880,9 +940,9 @@ class Do:
         for t, ten_ in (('1', 'phẩm chất'), ('2', 'cường hóa'), ('3', 'tinh luyện')):
             L = S.get(t, [])
             moc_ = [r for i, r in enumerate(L) if t != '2' or int(r['level']) % 20 == 0 or i == 0]
-            k.append(self.bang('Chuyên tinh ' + ten_, ['Cả 12 viên đạt', 'Công', 'HP', 'Tăng Công', 'Tăng HP'],
+            k += self.ph('Chuyên tinh', self.bang('Chuyên tinh ' + ten_, ['Cả 12 viên đạt', 'Công', 'HP', 'Tăng Công', 'Tăng HP'],
                                [[dk[t](r)] + [(lambda d: d.get(m, ''))({x.split(':')[1]: '+' + self.ct(x)[1] for x in r['attr'].split('#') if x.split(':')[2] != '0'}) for m in ('1', '3', '9', '11')] for r in moc_],
-                               'Toàn đội nhận chỉ số của mốc cao nhất đã đạt.' + (' Bảng ghi mỗi 100 cấp; trong game cứ 5 cấp là một mốc.' if t == '2' else '')))
+                               'Toàn đội nhận chỉ số của mốc cao nhất đã đạt.' + (' Bảng ghi mỗi 100 cấp; trong game cứ 5 cấp là một mốc.' if t == '2' else '')), nhom='Theo ' + ten_)
             mo = {}
             for r in L:
                 i, co = (r['skill'].split(':') + ['0'])[:2]
@@ -890,18 +950,19 @@ class Do:
                     mo.setdefault(i, r)
             ids = [i for i in mo if i in self.sk]
             if ids:
-                k.append(self.kn('Kỹ năng chuyên tinh ' + ten_, ids, [dk[t](mo[i]) for i in ids]))
+                k += self.ph('Chuyên tinh', self.kn('Kỹ năng chuyên tinh ' + ten_, ids, [dk[t](mo[i]) for i in ids]), nhom='Theo ' + ten_)
+        k.append(hd)
         pham = {r['color']: chu(r['grade_name']) for r in C}
         H = [(self.tex('Item/RoleEquip/zhuangbei_fuwenzhu' + c), pham[c]) for c in sorted(pham, key=int, reverse=True)]
         H += [(self.tex('Item/RoleEquip/zhuangbei_fuwen' + p), chu(n)) for p, n in sorted({(r['part'], r['name']) for r in C}, key=lambda x: int(x[0]))]
         self.them('nc:tinhchau', True, 'Tinh Châu', k, H, phu='Trang bị của nhân vật chính, 12 viên, chỉ số cộng cho toàn đội', cancu='bảng Tinh Châu của game')
         self.xep('nc:tinhchau', 8, 0)
-        self.the['nc:tinhchau']['tl_bac'] = 'Trang bị nhân vật chính'
+        self.the['nc:tinhchau'].update(tl_bac='Trang bị nhân vật chính', vt=self.vat_tu([q for q in k if q]))
 
     def _tb(self, ma, ten, nhom, stt, k, H, phu, q=8, dd=''):
         self.them('tb:' + ma, True, ten, k, [h for h in H if h[0]], phu=phu, dd=dd, cancu='bảng trang bị của game')
         self.xep('tb:' + ma, q, (NHOM_TB.index(nhom), stt, ''))
-        self.the['tb:' + ma]['tl_bac'] = nhom
+        self.the['tb:' + ma].update(tl_bac=nhom, vt=self.vat_tu([q for q in k if q]))
 
     def trang_bi(self):
         """Mục Trang Bị: trang bị võ tướng, Hổ Phù, Tướng Ấn, Binh Pháp, Bảo Thạch, phụ kiện Yêu Linh, Danh Khí."""
@@ -923,8 +984,13 @@ class Do:
         pham = lambda r: PHAM[int(r['quality'])] + (' %s sao' % r['star'] if r['quality'] != '8' else '')
         for i, p in enumerate(sorted(E)):
             L = sorted(E[p], key=lambda r: int(r['level']))
-            k = [self.bang('Chỉ số từng cấp', ['Tên', 'Phẩm chất', 'Chỉ số', 'Ghép lên cấp sau'], [[chu(r['name']), 'Cấp %s & %s' % (r['level'], pham(r)), self.ctn(r['attribute']), ghep(r)] for r in L]),
-                 self.bang('Hiệu quả bộ', ['Bộ', 'Mặc 2 món', 'Mặc 3 món', 'Mặc 4 món'], bo.values(), 'Tính theo số món cùng bộ trên một tướng; bộ Cam 1 sao và 2 sao không có chỉ số.')]
+            sau = {r['nextId']: r for r in L if r['nextId'] not in ('', '0')}
+            k = self.ph('Từng cấp', self.chon('Từng cấp', [dict(nhan='Cấp ' + r['level'], ten=chu(r['name']), anh=icon(r['icon']), pc=int(r['quality']), sao=r['star'] if r['quality'] != '8' else 0, dong=[
+                    ['Phẩm chất', pham(r)], ['Chỉ số', self.ctn(r['attribute'])],
+                    ['Ghép từ', (lambda x: '%s %s + %s' % (x['consume_materials'], chu(x['name']), self.ghi_mon(self.mon(x['exp_consume']))))(sau[r['id']]) if r['id'] in sau else 'món gốc'],
+                    ['Ghép lên cấp sau', ghep(r)]] + [['Mặc %d món cùng bộ' % (j + 1), bo[r['suit_type']][j]] for j in (1, 2, 3) if r['suit_type'] in bo and bo[r['suit_type']][j]]) for r in L]))
+            k += self.ph('So sánh các cấp', self.bang('Chỉ số từng cấp', ['Tên', 'Phẩm chất', 'Chỉ số', 'Ghép lên cấp sau'], [[chu(r['name']), 'Cấp %s & %s' % (r['level'], pham(r)), self.ctn(r['attribute']), ghep(r)] for r in L]))
+            k += self.ph('Hiệu quả bộ', self.bang('Hiệu quả bộ', ['Bộ', 'Mặc 2 món', 'Mặc 3 món', 'Mặc 4 món'], bo.values(), 'Tính theo số món cùng bộ trên một tướng; bộ Cam 1 sao và 2 sao không có chỉ số.'))
             self._tb('do' + p, BO_PHAN[p], NHOM_TB[0], i, k, [(icon(r['icon']), '%s (%s)' % (chu(r['name']), pham(r))) for r in reversed(L)], 'Trang bị của võ tướng, %d cấp' % len(L))
 
     def tb_ho_phu(self, gia, icon):
@@ -937,6 +1003,9 @@ class Do:
         TP = hang(self.T, 'TigerPendant_TigerPendant')
         ten = {r['id']: chu(r['name']) + (' (tôi luyện %s)' % r['star'] if r['star'] not in ('', '0') else '') for r in TP}
         ghep, toi = hang(self.T, 'TigerPendant_Synthesis'), {r['tigerpendant']: r for r in hang(self.T, 'TigerPendant_hardening')}
+        chinh = [r['id'] for r in TP if r['customizetype'] == '1']
+        co_kn = lambda g: [dict(nhan=chu(x['skillName']).split(' - ')[0], ten='%s (%s)' % (chu(x['skillName']).split(' - ')[0], bac_[g]), anh=self.tex('Item/tigerSkill/tiger_icon_' + x['skillIcon']), pc={'4': 4, '5': 5}.get(g, int(g)),
+                                dong=[['Hiệu quả', chu(self.sk[x['skill_id']]['Desc'])]]) for x in sorted(S[g], key=lambda x: int(x['notes'])) if x['skill_id'] in self.sk]
         for i, r in enumerate(TP):
             k = []
             G = (r['attributeGroup'] or '').split('_')[0].split(':')
@@ -949,13 +1018,19 @@ class Do:
                         dong.setdefault((n, v), [''] * len(G))[j] = self.phan(int(x['weight']), tong)
                 k.append(self.bang('Thuộc tính có thể ra', ['Thuộc tính', 'Chỉ số'] + ['Dòng %d' % (j + 1) for j in range(len(G))], [[n, '+' + v] + x for (n, v), x in dong.items()], 'Mỗi dòng ra đúng một thuộc tính, theo tỷ lệ của cột dòng đó.'))
             else:
-                k.append(self.o('Thuộc tính', [['', ' & '.join(x for x in re.split(r'<br/?>', re.sub('[、√] ?', ', ', r['attributeDesc'])) if x)]]))
+                k.append(self.o('Thuộc tính có thể ra', [['', ' & '.join(x for x in re.split(r'<br/?>', re.sub('[、√] ?', ', ', r['attributeDesc'])) if x)]]))
+            self.ph('Thuộc tính', *k)
+            n0 = len(k)
             if r['skillGroup'] and r['skillGroup'] != '0':
                 P = [x.split('_') for x in r['skillGroup'].split('#')]
                 tong = sum(int(x[1]) for x in P)
-                k.append(self.bang('Kỹ năng có thể ra', ['Kỹ năng', 'Tỷ lệ'], [[' + '.join(bac_[g] for g in a.split(':')), self.phan(int(w), tong)] for a, w in P], 'Xem hiệu quả từng kỹ năng ở trang Kỹ Năng Hổ Phù.'))
+                k.append(self.bang('Kỹ năng có thể ra', ['Kỹ năng', 'Tỷ lệ'], [[' + '.join(bac_[g] for g in a.split(':')), self.phan(int(w), tong)] for a, w in P]))
             elif r['skillDesc']:
                 k.append(self.o('Kỹ năng', [['', ' & '.join(x for x in re.split(r'<br/?>', r['skillDesc']) if x)]]))
+            self.ph('Kỹ năng', *k[n0:])
+            cap = sorted({g for x in (r['skillGroup'] or '').split('#') for g in x.split('_')[0].split(':') if g in bac_} or {g for g, n in bac_.items() if n.lower() in r['skillDesc'].lower()})
+            for g in cap:
+                k += self.ph('Kỹ năng', self.chon('Kỹ năng ' + bac_[g], co_kn(g), 0, False), nhom=bac_[g])
             c = []
             if self.mon(r['cost']):
                 c.append(['Rèn lại', self.ghi_mon(self.mon(r['cost']))])
@@ -968,26 +1043,17 @@ class Do:
             if r['id'] in toi:
                 x = toi[r['id']]
                 c.append(['Tôi luyện', '%s → %s: %s' % (self.ghi_mon(self.mon(x['cost'])), ten[x['after_hardening']], chu(re.sub(r'<br/?>', '. ', x['hardening_desc'])))])
-            k.append(self.o('Chi phí', c))
+            k += self.ph('Chi phí', self.o('Chi phí', c), nhom='Rèn lại, tôi luyện')
             g = [x for x in ghep if x['get'] == r['id']]
             if g:
                 q = {x['quality']: ten[x['id']] for x in reversed(TP) if x['customizetype'] == '1'}
-                k.append(self.bang('Chi phí hợp thành', ['Nguyên liệu', 'Tỷ lệ thành công', 'Tốn', 'Thất bại nhận lại'], [['%s %s' % (x['number'], q[x['quality']]), self.phan(int(x['success']), 10000), self.ghi_mon(self.mon(x['cost'])), self.ghi_mon(self.mon(x['returnable'])) or 'không thất bại'] for x in g]))
+                k += self.ph('Chi phí', self.bang('Chi phí hợp thành', ['Nguyên liệu', 'Tỷ lệ thành công', 'Tốn', 'Thất bại nhận lại'], [['%s %s' % (x['number'], q[x['quality']]), self.phan(int(x['success']), 10000), self.ghi_mon(self.mon(x['cost'])), self.ghi_mon(self.mon(x['returnable'])) or 'không thất bại'] for x in g]), nhom='Hợp thành')
+            k += [self.huong_dan('54')] + ([self.huong_dan('25')] if g else []) + ([self.huong_dan('146')] if int(r['quality']) > 4 and r['customizetype'] == '1' else [])
             self._tb('hp' + r['id'], ten[r['id']], NHOM_TB[1], i, k, [(icon(r['icon']), '')], 'Hổ Phù phẩm ' + PHAM_HP[r['quality']] if r['customizetype'] == '1' else 'Hổ Phù định chế của sự kiện', {'6': 8}.get(r['quality'], int(r['quality'])))
-        K = {}
-        for L in S.values():
-            for r in L:
-                K.setdefault(int(r['notes']), []).append(r)
-        k = [self.huong_dan('54')]
-        H = []
-        for n in sorted(K):
-            L = [r for r in sorted(K[n], key=lambda r: int(r['level'])) if r['skill_id'] in self.sk]
-            if L:
-                q = self.kn('Kỹ năng Hổ Phù', [r['skill_id'] for r in L], [bac_[r['group']] for r in L])
-                q['ten'], q['icon'] = chu(L[0]['skillName']).split(' - ')[0], self.tex('Item/tigerSkill/tiger_icon_' + L[-1]['skillIcon'], 'Item/tigerSkill/tiger_icon_' + L[0]['skillIcon'])
-                k.append(q)
-                H.append((q['icon'], q['ten']))
-        self._tb('hpkn', 'Kỹ Năng Hổ Phù', NHOM_TB[1], 99, k, H[:1], '%d kỹ năng, mỗi kỹ năng 5 bậc' % len(H))
+            if r['id'] in chinh:
+                j = chinh.index(r['id'])
+                if j + 1 < len(chinh):
+                    self.the['tb:hp' + r['id']]['sau'] = ['tb:hp' + chinh[j + 1], ten[chinh[j + 1]], 'tôi luyện' if r['id'] in toi else 'hợp thành']
 
     def tb_an(self, gia, icon):
         A = {}
@@ -996,11 +1062,12 @@ class Do:
         for i, m in enumerate(sorted(A)):
             L = sorted(A[m], key=lambda r: int(r['level']))
             nb = lambda r: 'Bậc ' + r['level']
-            co = [r for r in L if r['skillId'] in self.sk]
             ten = chu(L[0]['skillName']).split(' - ')[0]
-            k = [self.kn('Kỹ năng', [r['skillId'] for r in co], [nb(r) for r in co]),
-                 self.bang('Chỉ số và nâng cấp', ['Bậc', 'Tên ấn', 'Phẩm chất', 'Chỉ số', 'Nâng lên bậc này tốn'], [[nb(r), chu(r['name']), PHAM[int(r['print_quality'])], self.ctn(r['attribute']), self.ghi_mon(self.mon(r['uplifted'])) or 'ấn gốc'] for r in L]),
-                 self.o('Chi phí tháo', [[nb(r), 'tốn %s & nhận lại %s' % (self.ghi_mon(self.mon(r['forgetting'])), self.ghi_mon(self.mon(r['forgettingGet'])))] for r in L if self.mon(r['forgetting'])], moi=False)]
+            k = self.ph('Từng bậc', self.chon('Từng bậc', [dict(nhan=nb(r), ten=chu(r['name']), anh=icon(r['icon']), pc=int(r['print_quality']), dong=[
+                    ['Phẩm chất', PHAM[int(r['print_quality'])]], ['Kỹ năng', chu(self.sk[r['skillId']]['Desc']) if r['skillId'] in self.sk else ''], ['Chỉ số', self.ctn(r['attribute'])],
+                    ['Nâng lên bậc này', self.ghi_mon(self.mon(r['uplifted'])) or 'ấn gốc'],
+                    ['Tháo ra', 'tốn %s & nhận lại %s' % (self.ghi_mon(self.mon(r['forgetting'])), self.ghi_mon(self.mon(r['forgettingGet']))) if self.mon(r['forgetting']) else '']]) for r in L]))
+            k += self.ph('So sánh các bậc', self.bang('Chỉ số và nâng cấp', ['Bậc', 'Tên ấn', 'Phẩm chất', 'Chỉ số', 'Nâng lên bậc này tốn'], [[nb(r), chu(r['name']), PHAM[int(r['print_quality'])], self.ctn(r['attribute']), self.ghi_mon(self.mon(r['uplifted'])) or 'ấn gốc'] for r in L]))
             self._tb('an' + m, 'Tướng Ấn ' + ten, NHOM_TB[2], i, k, [(icon(r['icon']), chu(r['name'])) for r in reversed(L)], 'Tướng Ấn, %d bậc' % len(L))
 
     def tb_binh_phap(self, gia, icon):
@@ -1016,37 +1083,33 @@ class Do:
             L = sorted((r for r in W if r['suit'] == b['id']), key=lambda r: (int(r['star']), int(r['part'])))
             bac1 = [r for r in L if r['part'] == '1']
             s4, s2 = dict(x.split('_') for x in b['suit_4'].split('|')), dict(x.split('_') for x in b['suit_2new'].split('|'))
-            k = [self.huong_dan('76'),
-                 self.bang('Hiệu quả bộ 2 món', ['Phẩm chất', 'Chỉ số'], [[pt(r), self.ctn(s2[r['star']])] for r in bac1]),
-                 self.kn('Hiệu quả bộ 4 món', [s4[r['star']] for r in bac1 if s4[r['star']] in self.sk], [pt(r) for r in bac1])]
-            for ps in (('1', '3'), ('2', '4')):
-                dg = []
-                for r in (x for x in L if x['part'] == ps[0]):
+            co_tu = {pt(r): '%s Binh Pháp %s cùng bộ + %s' % (gia['Warpath_transfer_num'], pt(a), self.ghi_mon(self.mon(r['compose_consume']))) for a, r in zip(bac1, bac1[1:]) if self.mon(r['compose_consume'])}
+            co_tu['Vô Song'] = 'thức tỉnh từ Binh Pháp Đỏ, tốn ' + self.ghi_mon(self.mon(gia['Warpath_awaken_cost']))
+            hinh, pc = self.tex('Warpath/Texture/zhanyi_' + b['icon']), lambda r: 8 if r['color'] == '6' else int(r['color'])
+            k = self.ph('Cả bộ', self.chon('Hiệu quả bộ', [dict(nhan=pt(r), ten='%s, phẩm %s' % (chu(b['name']), pt(r)), anh=hinh, pc=pc(r), dong=[
+                    ['Mặc 2 món', self.ctn(s2[r['star']])], ['Mặc 4 món', chu(self.sk[s4[r['star']]]['Desc']) if s4[r['star']] in self.sk else ''],
+                    ['Cường hóa tối đa', 'cấp ' + r['max_level']], ['Thuộc tính phụ', '%s dòng mỗi mảnh' % r['minor_attr_num'].split(':')[0]], ['Có được từ', co_tu.get(pt(r), 'món gốc')]]) for r in bac1], to=False))
+            for p in '1234':
+                muc = []
+                for r in (x for x in L if x['part'] == p):
                     x, w = thu[r['main_attr_id']][0], '_awaken' if r['star'] == '6' else ''
                     goc, len_ = [a.split(':') for a in x['attr' + w].split('#')], [a.split(':') for a in x['attr_upgrade' + w].split('#')]
-                    dg.append([pt(r), '#'.join(':'.join(a) for a in goc), '#'.join(':'.join(a) for a in len_), r['max_level'],
-                               '#'.join('%s:%s:%d' % (a[0], a[1], int(a[2]) + int(r['max_level']) * int(u[2])) for a, u in zip(goc, len_))])
-                k.append(self.bang('Thuộc tính chính, món %s và %s' % ps, ['Phẩm chất', 'Cấp 0', 'Mỗi cấp cường hóa', 'Cấp tối đa', 'Khi cường hóa hết'], [[a, self.ctn(g), self.ctn(l), m, self.ctn(t)] for a, g, l, m, t in dg]))
-            k.append(self.o('Số thuộc tính phụ', [[pt(r), '%s dòng ngẫu nhiên' % r['minor_attr_num'].split(':')[0]] for r in bac1]))
-            for p in '1234':
-                dong = {}
-                for j, r in enumerate(x for x in L if x['part'] == p):
+                    het = '#'.join('%s:%s:%d' % (a[0], a[1], int(a[2]) + int(r['max_level']) * int(u[2])) for a, u in zip(goc, len_))
                     M = thu[r['minor_attr_id']]
-                    tong = sum(int(x['weight']) for x in M)
-                    for x in M:
-                        w = 'attr_awaken' if r['star'] == '6' else 'attr'
-                        n, v = self.ct(x[w])
-                        dong.setdefault(n, [''] * (len(bac1) + 2))[j] = v
-                        dong[n][-2], dong[n][-1] = '+' + self.ct(x['attr_upgrade'])[1], self.phan(int(x['weight']), tong)
-                k.append(self.bang('Thuộc tính phụ, món ' + p, ['Thuộc tính'] + [pt(r) for r in bac1] + ['Mỗi lần cường hóa phụ', 'Tỷ lệ (Đỏ, Vô Song)'], [[n] + v for n, v in dong.items()]))
-                top = next(x['top_attr_id'] for x in L if x['part'] == p and x['star'] == '6')
-                D = [x for x in dinh.get(top, []) if x['skill_id'] in self.sk]
-                tong = sum(int(x['weight']) for x in D)
-                k.append(self.o('Dòng Vô Song, món ' + p, [['%s (%s)' % (chu(self.sk[x['skill_id']]['Name']), self.phan(int(x['weight']), tong)), chu(self.sk[x['skill_id']]['Desc'])] for x in D]))
-            k += [self.o('Chi phí cường hóa', self.gon([(int(r['level']), self.mon(r['progression'])) if self.mon(r['progression']) else (int(r['level']), [(chu(self.items_name['100010']), int(r['exp']))] + self.mon(r['coin'])) for r in U]), moi=False),
-                  self.o('Cường hóa thuộc tính phụ', [['Lên cấp ' + r['level'], 'cường hóa thuộc tính phụ %s lần' % r['minor_attr']] for r in U if r['minor_attr'] not in ('', '0')]),
-                  self.o('Chi phí ghép và thức tỉnh', [['Lên ' + pt(r), '%s Binh Pháp %s cùng bộ + %s' % (gia['Warpath_transfer_num'], pt(a), self.ghi_mon(self.mon(r['compose_consume'])))] for a, r in zip(bac1, bac1[1:]) if self.mon(r['compose_consume'])]
-                         + [['Đỏ lên Vô Song', self.ghi_mon(self.mon(gia['Warpath_awaken_cost']))], ['Tẩy luyện (Vô Song)', self.ghi_mon(self.mon(gia['Warpath_recast_cost']))], ['Khóa mỗi dòng khi tẩy', self.ghi_mon(self.mon(gia['Warpath_recast_lock_cost']))]], moi=False)]
+                    tong = sum(int(y['weight']) for y in M)
+                    bc = [['Thuộc tính phụ có thể ra (%s dòng)' % r['minor_attr_num'].split(':')[0], ['Thuộc tính', 'Lúc ra', 'Mỗi lần cường hóa phụ', 'Tỷ lệ ra'],
+                           [[self.ct(y['attr' + w])[0], '+' + self.ct(y['attr' + w])[1], '+' + self.ct(y['attr_upgrade' + w])[1], self.phan(int(y['weight']), tong)] for y in M]]]
+                    if r['top_attr_id'] in dinh:
+                        Z = [y for y in dinh[r['top_attr_id']] if y['skill_id'] in self.sk]
+                        bc.append(['Dòng Vô Song có thể ra (1 dòng)', ['Dòng', 'Hiệu quả', 'Tỷ lệ ra'], [[chu(self.sk[y['skill_id']]['Name']), chu(self.sk[y['skill_id']]['Desc']), self.phan(int(y['weight']), sum(int(z['weight']) for z in Z))] for y in Z]])
+                    muc.append(dict(nhan=pt(r), ten='%s, mảnh %s, phẩm %s' % (chu(b['name']), p, pt(r)), anh=hinh, pc=pc(r), bc=bc, dong=[
+                        ['Thuộc tính chính', self.ctn(x['attr' + w])], ['Mỗi cấp cường hóa', self.ctn(x['attr_upgrade' + w])], ['Cường hóa hết cấp ' + r['max_level'], self.ctn(het)]]))
+                k += self.ph('Mảnh ' + p, self.chon('Mảnh ' + p, muc, to=False))
+            k += self.ph('Chi phí', self.o('Chi phí cường hóa', self.gon([(int(r['level']), self.mon(r['progression'])) if self.mon(r['progression']) else (int(r['level']), [(chu(self.items_name['100010']), int(r['exp']))] + self.mon(r['coin'])) for r in U]), moi=False), nhom='Cường hóa')
+            k += self.ph('Chi phí', self.o('Cường hóa thuộc tính phụ', [['Lên cấp ' + r['level'], 'cường hóa thuộc tính phụ %s lần' % r['minor_attr']] for r in U if r['minor_attr'] not in ('', '0')]), nhom='Thuộc tính phụ')
+            k += self.ph('Chi phí', self.o('Chi phí ghép và thức tỉnh', [['Lên ' + pt(r), '%s Binh Pháp %s cùng bộ + %s' % (gia['Warpath_transfer_num'], pt(a), self.ghi_mon(self.mon(r['compose_consume'])))] for a, r in zip(bac1, bac1[1:]) if self.mon(r['compose_consume'])]
+                         + [['Đỏ lên Vô Song', self.ghi_mon(self.mon(gia['Warpath_awaken_cost']))], ['Tẩy luyện (Vô Song)', self.ghi_mon(self.mon(gia['Warpath_recast_cost']))], ['Khóa mỗi dòng khi tẩy', self.ghi_mon(self.mon(gia['Warpath_recast_lock_cost']))]], moi=False), nhom='Ghép, thức tỉnh, tẩy luyện')
+            k += [self.huong_dan('76'), self.huong_dan('191'), self.huong_dan('192')]
             self._tb('bp' + b['id'], chu(b['name']), NHOM_TB[3], i, k, [(self.tex('Warpath/Texture/zhanyi_' + b['icon']), '')], 'Binh Pháp, bộ 4 món' + (' · hợp với ' + NGHE[b['recommend_job']] if b['recommend_job'] in NGHE else ''))
 
     def tb_ngoc(self, gia, icon):
@@ -1057,18 +1120,20 @@ class Do:
         for t, L in sorted(D.items()):
             L.sort(key=lambda r: int(r['level']))
             ghep = lambda r: '%s viên cấp %d + %s' % (gia['Diamond_upgrade'], int(r['level']) - 1, self.ghi_mon(self.mon(re.sub(r'^\d+_', '', gh[r['level']])))) if r['level'] in gh else 'không ghép'
-            k = [self.bang('Chỉ số từng cấp', ['Cấp', 'Chỉ số', 'Ghép ra viên này', 'Tách ra nhận'], [['Cấp ' + r['level'], self.ctn(r['attr']), ghep(r), self.ghi_mon(self.mon(r['salvage']))] for r in L],
-                           'Một Tinh Bàn khảm tối đa %s viên cùng thuộc tính.' % gia['Diamond_same_attr'])]
+            k = self.ph('Từng cấp', self.chon('Từng cấp', [dict(nhan='Cấp ' + r['level'], ten=chu(r['name']), anh=icon(r['icon']), pc={'6': 8, '7': 8, '8': 8}.get(r['color'], int(r['color'])),
+                    dong=[['Chỉ số', self.ctn(r['attr'])], ['Ghép từ', ghep(r)], ['Tách ra nhận', self.ghi_mon(self.mon(r['salvage']))]]) for r in L]))
+            k += self.ph('So sánh các cấp', self.bang('Chỉ số từng cấp', ['Cấp', 'Chỉ số', 'Ghép ra viên này', 'Tách ra nhận'], [['Cấp ' + r['level'], self.ctn(r['attr']), ghep(r), self.ghi_mon(self.mon(r['salvage']))] for r in L],
+                           'Một Tinh Bàn khảm tối đa %s viên cùng thuộc tính.' % gia['Diamond_same_attr']))
+            k.append(self.huong_dan('108', ('152', '153')))
             self._tb('ngoc%02d' % t, re.sub(r' Cấp \d+$', '', chu(L[0]['name'])), NHOM_TB[4], t, k, [(icon(r['icon']), 'Cấp ' + r['level']) for r in reversed(L)], 'Bảo Thạch thuộc tính kép' if L[0]['double_attr'] == '1' else 'Bảo Thạch thuộc tính đơn')
         C = hang(self.T, 'Diamond_Container')
         S = {}
         for r in hang(self.T, 'Diamond_Skill_library'):
             S.setdefault((int(r['hole_id']), r['diamond_level']), []).append(r)
-        k = [self.huong_dan('108'),
-             self.bang('Chỉ số Tinh Bàn', ['Cấp', 'Chỉ số', 'Số ô khảm', 'Dòng đặc biệt'], [['Cấp ' + r['level'], self.ctn(r['attr']), r['hole'], r['special_attr'] if r['special_attr'] != '0' else 'chưa có'] for r in C if int(r['level']) % 5 == 0], 'Bảng ghi mỗi 5 cấp.'),
-             self.o('Chi phí nâng Tinh Bàn', [['Kích hoạt', self.ghi_mon(self.mon(C[0]['consume']))]] + self.gon([(int(r['level']), self.mon(r['consume'])) for r in C[1:]]), moi=False)]
+        k = self.ph('Chỉ số', self.bang('Chỉ số Tinh Bàn', ['Cấp', 'Chỉ số', 'Số ô khảm', 'Dòng đặc biệt'], [['Cấp ' + r['level'], self.ctn(r['attr']), r['hole'], r['special_attr'] if r['special_attr'] != '0' else 'chưa có'] for r in C if int(r['level']) % 5 == 0], 'Bảng ghi mỗi 5 cấp.'))
+        k += self.ph('Nâng cấp', self.o('Chi phí nâng Tinh Bàn', [['Kích hoạt', self.ghi_mon(self.mon(C[0]['consume']))]] + self.gon([(int(r['level']), self.mon(r['consume'])) for r in C[1:]]), moi=False))
         for (o, c), L in sorted(S.items()):
-            k.append(self.o('Kỹ năng Bảo Thạch %d (tổng cấp khảm %s)' % (o, c), [[chu(self.sk[r['skill_id']]['Name']), chu(self.sk[r['skill_id']]['Desc'])] for r in L if r['skill_id'] in self.sk]))
+            k += self.ph('Kỹ năng', self.chon('Mở khi tổng cấp khảm đạt %s' % c, [dict(nhan=chu(self.sk[r['skill_id']]['Name']), anh=self.hinh_kn(r['skill_id']), dong=[['Hiệu quả', chu(self.sk[r['skill_id']]['Desc'])], ['Mở khi', 'tổng cấp khảm đạt ' + c]]) for r in L if r['skill_id'] in self.sk], 0, False), nhom='Ô %d (cấp %s)' % (o, c))
         A = {}
         for r in hang(self.T, 'Diamond_Attr_library'):
             A.setdefault(int(r['library_id']), []).append(r)
@@ -1077,15 +1142,16 @@ class Do:
         for L in A.values():
             for r in L:
                 dt.setdefault(self.ct(r['attr'])[0], {}).setdefault(r['color'], set()).add(int(r['attr'].split(':')[2]))
-        k.append(self.bang('Dòng đặc biệt có thể ra', ['Thuộc tính'] + [PHAM[int(c)] for c in mau], [[n] + ['%g%%–%g%%' % (min(d[c]) / 100, max(d[c]) / 100) if c in d else '' for c in mau] for n, d in dt.items()]))
+        k += self.ph('Tẩy luyện', self.bang('Dòng đặc biệt có thể ra', ['Thuộc tính'] + [PHAM[int(c)] for c in mau], [[n] + ['%g%%–%g%%' % (min(d[c]) / 100, max(d[c]) / 100) if c in d else '' for c in mau] for n, d in dt.items()]), nhom='Dòng có thể ra')
         dg = []
         for r in hang(self.T, 'Diamond_Refine'):
             L = A[int(r['library_id'])]
             tong = sum(int(x['weight']) for x in L)
             dg.append(['Mức %s (tẩy %s lần)' % (r['id'], r['number'] or 0)] + [self.phan(sum(int(x['weight']) for x in L if x['color'] == c), tong) for c in mau])
-        k.append(self.bang('Tỷ lệ phẩm chất khi tẩy luyện', ['Mức tẩy luyện'] + [PHAM[int(c)] for c in mau], [[a] + [x if x != '0%' else '' for x in b] for a, *b in dg]))
+        k += self.ph('Tẩy luyện', self.bang('Tỷ lệ phẩm chất khi tẩy luyện', ['Mức tẩy luyện'] + [PHAM[int(c)] for c in mau], [[a] + [x if x != '0%' else '' for x in b] for a, *b in dg]), nhom='Tỷ lệ')
         r = hang(self.T, 'Diamond_Refine')[0]
-        k.append(self.o('Chi phí tẩy luyện', [[n, self.ghi_mon(self.mon(r[c]))] for n, c in (('Không khóa', 'consume'), ('Khóa 1 dòng', 'consume_lock1'), ('Khóa 2 dòng', 'consume_lock2'))], moi=False))
+        k += self.ph('Tẩy luyện', self.o('Chi phí tẩy luyện', [[n, self.ghi_mon(self.mon(r[c]))] for n, c in (('Không khóa', 'consume'), ('Khóa 1 dòng', 'consume_lock1'), ('Khóa 2 dòng', 'consume_lock2'))], moi=False), nhom='Chi phí')
+        k.append(self.huong_dan('108'))
         self._tb('tinhban', 'Tinh Bàn', NHOM_TB[4], 0, k, [(self.tex('Item/ItemIcon/item_icon_gemstone_piece'), '')], 'Bàn khảm Bảo Thạch của võ tướng, tối đa cấp ' + C[-1]['level'])
 
     def tb_yeu_linh(self, gia, icon):
@@ -1096,7 +1162,10 @@ class Do:
             L = sorted(E[p], key=lambda r: int(r['id']))
             ten = {r['id']: chu(r['name']) for r in L}
             pham = lambda r: '%s %s sao' % (PHAM[int(r['quality'])], r['star'])
-            k = [self.bang('Chỉ số từng cấp', ['Tên', 'Phẩm chất', 'Chỉ số', 'Ghép từ'], [[ten[r['id']], pham(r), self.cs(r['attr']), '%s %s' % (r['consume_materials'], ten[r['perId']]) if r['perId'] in ten else 'món gốc'] for r in L])]
+            tu = lambda r: '%s %s' % (r['consume_materials'], ten[r['perId']]) if r['perId'] in ten else 'món gốc'
+            len_ = {r['perId']: '%s món này thành %s' % (r['consume_materials'], ten[r['id']]) for r in L}
+            k = self.ph('Từng cấp', self.chon('Từng cấp', [dict(nhan='Cấp %d' % (j + 1), ten=ten[r['id']], anh=icon(r['icon']), pc=int(r['quality']), sao=r['star'], dong=[['Phẩm chất', pham(r)], ['Chỉ số', self.cs(r['attr'])], ['Ghép từ', tu(r)], ['Ghép lên cấp sau', len_.get(r['id'], '')]]) for j, r in enumerate(L)]))
+            k += self.ph('So sánh các cấp', self.bang('Chỉ số từng cấp', ['Tên', 'Phẩm chất', 'Chỉ số', 'Ghép từ'], [[ten[r['id']], pham(r), self.cs(r['attr']), tu(r)] for r in L]))
             H = {}
             for r in reversed(L):
                 H.setdefault(r['icon'], (icon(r['icon']), PHAM[int(r['quality'])]))
@@ -1117,23 +1186,24 @@ class Do:
             nhom.setdefault(kho_(E[t][0]['attr_library']), []).append(t)
         self.cs('')
         pc_ = lambda v: '%g%%' % (v / 100)
-        k = [self.huong_dan('268', None), self.o('Thuộc tính theo loại', [[', '.join(chu(E[t][0]['name']) for t in ts), ', '.join(self._tt[str(a)][0] for a in tabs)] for tabs, ts in nhom.items()])]
+        k = self.ph('Loại', self.chon('Từng loại Danh Khí', [dict(nhan=chu(E[t][0]['name']), dong=[['Thuộc tính có thể ra', '&'.join(self._tt[str(a)][0] for a in kho_(E[t][0]['attr_library']))]]) for t in sorted(E)], 0, False))
         for tabs, ts in nhom.items():
             dg = []
             for r in E[ts[0]]:
                 L = A.get(r['attr_library'], [])
                 if L:
                     dg.append([Q.get(r['quality'], r['quality']), r['num'], '–'.join(dict.fromkeys((pc_(min(int(x['attr']) for x in L)), pc_(max(int(x['attr']) for x in L))))), pc_(max(int(x['value_max']) for x in L)), self.ghi_mon(self.mon(r['resolve']))])
-            k.append(self.bang('Chỉ số của ' + ', '.join(chu(E[t][0]['name']) for t in ts), ['Phẩm chất', 'Số dòng', 'Mỗi dòng lúc gốc', 'Mỗi dòng cao nhất', 'Tách ra nhận'], dg))
+            k += self.ph('Chỉ số', self.bang('Chỉ số của ' + ', '.join(chu(E[t][0]['name']) for t in ts), ['Phẩm chất', 'Số dòng', 'Mỗi dòng lúc gốc', 'Mỗi dòng cao nhất', 'Tách ra nhận'], dg), nhom='Diệt, kháng phe' if tabs[0] >= 70 else 'Tăng' if 15 in tabs else 'Giảm')
         L = hang(self.T, 'Emperor_BookLevel')
-        k.append(self.bang('Cấp Danh Khí Phổ', ['Cấp', 'EXP cần', 'Cấp Danh Khí rút được'], [['Cấp ' + r['id'], format(int(r['exp'] or 0), ',').replace(',', '.'), '%s–%s' % (r['equip_bottom'], r['equip_top'])] for r in L]))
+        k += self.ph('Danh Khí Phổ', self.bang('Cấp Danh Khí Phổ', ['Cấp', 'EXP cần', 'Cấp Danh Khí rút được'], [['Cấp ' + r['id'], format(int(r['exp'] or 0), ',').replace(',', '.'), '%s–%s' % (r['equip_bottom'], r['equip_top'])] for r in L]), nhom='Theo cấp')
         dg = []
         for r in hang(self.T, 'Emperor_BookQuality'):
             w = [int(x) for x in r['weight'].split('#')]
             co = [i for i, x in enumerate(w) if x]
-            dg.append(['Bậc ' + r['id'], self.ghi_mon(self.mon(r['exp'])) or 'có sẵn', ' & '.join('%s: %s' % (Q.get(str(i + 1), i + 1), self.phan(w[i], sum(w))) for i in reversed(co))])
-        k.append(self.bang('Bậc Danh Khí Phổ', ['Bậc', 'Tốn', 'Tỷ lệ ra phẩm chất'], dg))
-        k.append(self.o('Chi phí rút', [['Mỗi lần', self.ghi_mon(self.mon(gia['emperor_lottery_cost']))]], moi=False))
+            dg.append(dict(nhan='Bậc ' + r['id'], dong=[['Lên bậc này tốn', self.ghi_mon(self.mon(r['exp'])) or 'có sẵn']], bc=[['Tỷ lệ ra', ['Phẩm chất', 'Tỷ lệ'], [[Q.get(str(i + 1), i + 1), self.phan(w[i], sum(w))] for i in reversed(co)]]]))
+        k += self.ph('Danh Khí Phổ', self.chon('Tỷ lệ theo bậc Danh Khí Phổ', dg, 0, False), nhom='Theo bậc')
+        k += self.ph('Danh Khí Phổ', self.o('Chi phí rút', [['Mỗi lần', self.ghi_mon(self.mon(gia['emperor_lottery_cost']))]], moi=False), nhom='Theo cấp')
+        k.append(self.huong_dan('268'))
         self._tb('danhkhi', 'Danh Khí', NHOM_TB[6], 0, k, [(icon('821002'), '')], 'Trang bị của Nhân Hoàng, %d loại, cộng cho toàn đội ra trận' % len(E))
 
     def nhan_vat(self):
