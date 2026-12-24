@@ -15,7 +15,7 @@ HAN = re.compile('[\u4e00-\u9fff]')
 DICH = [('基础攻击', 'Tấn công cơ bản '), ('基础生命', 'HP cơ bản '), ('伤害加成', 'Tăng Sát Thương '), ('普攻', 'Công Thường'),
         ('对敌方单体造成攻击力100%的伤害。', 'Gây Sát Thương bằng 100% Công lên 1 mục tiêu địch')]
 LOAI = [('thu', 'Thần Thú'), ('yl', 'Yêu Linh'), ('tuong', 'Tướng'), ('cn', 'Cẩm Nang'), ('bv', 'Báu Vật'), ('nt', 'Ngọc Tỷ'),
-        ('nh', 'Nhân Hoàng'), ('km', 'Kỳ Mưu'), ('tv', 'Thần Võ'), ('cv', 'Cổ Vật'), ('cm', 'Chiến Mã'), ('bc', 'Bảo Châu'), ('khac', 'Khác')]
+        ('nh', 'Nhân Hoàng'), ('km', 'Kỳ Mưu'), ('tv', 'Thần Võ'), ('cv', 'Cổ Vật'), ('cm', 'Chiến Mã'), ('bc', 'Bảo Châu'), ('nc', 'Nhân Vật Chính'), ('quai', 'Quái'), ('khac', 'Khác')]
 SAO05 = ['%d sao' % i for i in range(6)]
 CAP6 = ['Cấp %d' % i for i in range(1, 7)]
 SAO_YL = ['%d sao' % i for i in (0, 3, 6, 9, 12, 15)]
@@ -693,6 +693,38 @@ class Do:
             if t.get('bo'):
                 t['bo'].sort(key=lambda b: -b['hang'])
 
+    def nhan_vat(self):
+        """Nhân vật của người chơi (nam, nữ) cùng trang phục, và quái trong các ải."""
+        R = hang(self.T, 'Dress_Role_skin')
+        for ma, gioi, d, nn in (('nam', 'Nam', 'm', 'background'), ('nu', 'Nữ', 'f', 'background_f')):
+            S = []
+            for r in R:
+                bac = []
+                nang = {x.split('_', 1)[0]: x.split('_', 1)[1].split(':') for x in (r.get('up_cost') or '').split('|') if '_' in x}
+                kn = {x.split('_')[0]: x.split('_')[1] for x in (r.get('skill') or '').split('|') if '_' in x}
+                for x in (r.get('up_attribute') or '').split('|'):
+                    if '_' in x:
+                        c, a = x.split('_', 1)
+                        g = nang.get(c)
+                        bac.append(['Cấp ' + c, self.cs(a) + (' · nâng tốn %s %s' % (g[2], self.items_name.get(g[1], 'nguyên liệu')) if g and len(g) == 3 else '')])
+                k = [self.o('Chỉ số và nguyên liệu nâng cấp', bac, moi=False)]
+                L = [(c, i) for c, i in kn.items() if i in self.sk]
+                if L:
+                    k.append(self.kn('Kỹ năng trang phục', [i for _, i in L], ['Cấp ' + c for c, _ in L]))
+                nen = r.get(nn) or r.get('background')
+                S.append(dict(id=r['id'] + d, ten=chu(r['name']), hien=r.get('show') != '0', kynang=[q for q in k if q], nen=self.tex('Hero/Texture/HeroBagBg/' + nen) if nen else None, giong=[],
+                              hinh=[dict(f=self.sp(n), ten=c) for n, c in ((r.get('lihui_' + d), ''), (r.get('model_' + d), 'Trong trận')) if self.sp(n)]))
+            if S:
+                self.them('nc:' + ma, True, 'Nhân Vật Chính (%s)' % gioi, [], [(h['f'], h['ten']) for h in S[0]['hinh']], cancu='bảng trang phục nhân vật của game')
+                self.the['nc:' + ma]['skin'] = S[1:]
+        co = set()
+        for r in hang(self.T, 'Hero_HeroBase'):
+            p = r.get('painting') or ''
+            if p.startswith('beauty_monster_') and p not in co and self.sp(p):
+                co.add(p)
+                k = [self.kn('Kỹ năng', [i]) for i in (r.get('skills') or '').split('#') + [x.split(':')[0] for x in (r.get('talent') or '').split('#')] if i in self.sk]
+                self.them('quai:' + r['id'], True, chu(r['name']), k, [(self.sp(p), ''), (self.sp(r.get('model')), 'Trong trận')], self.giong_tuong(r.get('voice') or ''), cancu='bảng tướng của game')
+
     def tuong_an(self):
         """Tướng được nhắc tên ở bảng khác nhưng chưa có trong bảng tướng."""
         for bang, cot in (('Hero_HeroFallback', 'model_id'), ('equip_Weapon', 'hero')):
@@ -793,7 +825,7 @@ class Do:
                     t.update(ten='Bảo Châu số %d' % (int(g) - 13000), nhan='chua')
 
     def tat_ca(self):
-        for f in (self.thu, self.yl, self.tuong, self.tuong_an, self.cac_loai_don, self.trang_phuc, self.co_vat, self.le):
+        for f in (self.thu, self.yl, self.tuong, self.tuong_an, self.cac_loai_don, self.trang_phuc, self.co_vat, self.nhan_vat, self.le):
             f()
         for k, r in self.R.items():                                          # món chỉ có hình, không có kỹ năng
             if k.startswith('hinh:'):

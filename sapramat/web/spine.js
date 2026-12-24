@@ -105,7 +105,7 @@ class Xuong{
 }
 function ik1(b,X,Y,nen,gian,deu,al){b.nguoc();const p=b.p;let pa=p.a,pb=p.b,pc=p.c,pd=p.e,r=-b.ahx-b.ar,tx,ty;const tm=b.d.tm;
  if(tm===1){tx=X-b.wx;ty=Y-b.wy}else{if(tm===2){const s=abs(pa*pd-pb*pc)/(pa*pa+pc*pc);pb=-pc*s;pd=pa*s;r+=atan2(pc,pa)*DR}
-  const x=X-p.wx,y=Y-p.wy,d=pa*pd-pb*pc;tx=(x*pd-y*pb)/d-b.ax;ty=(y*pa-x*pc)/d-b.ay}
+  const x=X-p.wx,y=Y-p.wy,d=pa*pd-pb*pc;if(abs(d)<=1e-4)tx=ty=0;else{tx=(x*pd-y*pb)/d-b.ax;ty=(y*pa-x*pc)/d-b.ay}}
  r+=atan2(ty,tx)*DR;if(b.asx<0)r+=180;r=wrap(r);let sx=b.asx,sy=b.asy;
  if(nen||gian){if(tm>2){tx=X-b.wx;ty=Y-b.wy}const l=b.d.len*sx,dd=sqrt(tx*tx+ty*ty);if((nen&&dd<l||gian&&dd>l)&&l>1e-4){const s=(dd/l-1)*al+1;sx*=s;if(deu)sy*=s}}
  b.tinh(b.ax,b.ay,b.ar+r*al,sx,sy,b.ahx,b.ahy)}
@@ -114,7 +114,7 @@ function ik2(P,C,X,Y,gap,gian,mem,al){
  const px=P.ax,py=P.ay,cx=C.ax;let psx=P.asx,sx=psx,psy=P.asy,csx=C.asx,o1=0,s2=1,o2=0;
  if(psx<0){psx=-psx;o1=180;s2=-1}if(psy<0){psy=-psy;s2=-s2}if(csx<0){csx=-csx;o2=180}
  const u=abs(psx-psy)<=1e-4,cy=u?C.ay:0,cwx=P.a*cx+P.b*cy+P.wx,cwy=P.c*cx+P.e*cy+P.wy,pp=P.p;
- let{a,b,c,e:d}=pp;const id=1/(a*d-b*c);let x=cwx-pp.wx,y=cwy-pp.wy;const dx=(x*d-y*b)*id-px,dy=(y*a-x*c)*id-py,l1=sqrt(dx*dx+dy*dy);let l2=C.d.len*csx,a1,a2;
+ let{a,b,c,e:d}=pp;let id=a*d-b*c;id=abs(id)<=1e-4?0:1/id;let x=cwx-pp.wx,y=cwy-pp.wy;const dx=(x*d-y*b)*id-px,dy=(y*a-x*c)*id-py,l1=sqrt(dx*dx+dy*dy);let l2=C.d.len*csx,a1,a2;
  if(l1<1e-4){ik1(P,X,Y,false,gian,false,al);C.tinh(cx,cy,0,C.asx,C.asy,C.ahx,C.ahy);return}
  x=X-pp.wx;y=Y-pp.wy;let tx=(x*d-y*b)*id-px,ty=(y*a-x*c)*id-py,dd=tx*tx+ty*ty;
  if(mem){mem*=psx*(csx+1)/2;const td=sqrt(dd),s=td-l1-l2*psx+mem;if(s>0){let p=min(1,s/(mem*2))-1;p=(s-mem*(1-p*p))/td;tx-=p*tx;ty-=p*ty;dd=tx*tx+ty*ty}}
