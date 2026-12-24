@@ -2,6 +2,7 @@
 """Một lần cập nhật: xem game có bản mới không -> dò món chưa ra mắt -> tải hình, giọng -> ghi trang.json và nhật ký thay đổi."""
 import argparse
 import glob
+import gzip
 import hashlib
 import json
 import os
@@ -32,7 +33,7 @@ def bao(viec, dang=True, loi=''):
 
 def ma_nguon():
     h = hashlib.md5()
-    for f in sorted(glob.glob(kho.GOC + '/*.py')) + [kho.GOC + '/ten_rieng.json']:
+    for f in sorted(glob.glob(kho.GOC + '/*.py')) + [kho.GOC + '/tuthe.js', kho.GOC + '/web/spine.js', kho.GOC + '/ten_rieng.json']:
         if os.path.basename(f) not in ('maychu.py', 'xuat.py', 'dong_goi.py', 'dat_mat_khau.py'):
             h.update(open(f, 'rb').read())
     return h.hexdigest()[:8]
@@ -85,21 +86,17 @@ def cat(im, dau=0.0):
 
 def ve(viec):
     """Chạy ở tiến trình riêng: vẽ một mô hình ra ảnh webp."""
-    from PIL import Image
-    tep, ra, cao, dau = viec
-    tam = ra + '.png'
+    tep, ra, dau = viec
     try:
-        mohinh.render(tep, tam, cao)
-        im = cat(Image.open(tam).convert('RGBA'), dau)
+        im = cat(mohinh.render(tep, 1300), dau)
+        if max(im.size) < 1000:                                           # mẩu lẻ ở xa làm hình chính bị nhỏ: vẽ lại to hơn
+            im = cat(mohinh.render(tep, min(3000, 1300 * 1060 // max(im.size))), dau)
         im.thumbnail((1024, 1024))
         im.save(ra + '.tmp', 'WEBP', quality=90)
         os.replace(ra + '.tmp', ra)
         return None
     except Exception as e:
         return repr(e)[:160]
-    finally:
-        if os.path.exists(tam):
-            os.remove(tam)
 
 
 NEN = 'Activity:TotemNew/_ResStatic/Texture/bifangzhaohuan_bg'                # ảnh nền đầu trang
@@ -157,12 +154,22 @@ def lay_tep(k, can):
                     os.replace(MEDIA + '/' + ten + '.tmp', MEDIA + '/' + ten)
                 return khoa, ten, None
             p = sp[n]
+            if kieu == 'hc':                                              # hoạt cảnh: xương + bản đồ mảnh gói vào .bin, hình mảnh vào .webp
+                ten = 'hc_%s.%s.%s' % (n, k.goi('Spine')[(p, 'sp.SkeletonData')][1], k.goi('Spine')[(p, 'cc.Texture2D')][1])
+                f = MEDIA + '/' + ten
+                if not os.path.exists(f + '.bin') or not os.path.exists(f + '.webp'):
+                    x, a, h = (k.tai('Spine', p, t) for t in ('sp.SkeletonData', 'cc.Asset', 'cc.Texture2D'))
+                    Image.open(h).convert('RGBA').save(f + '.tmp', 'WEBP', quality=88)
+                    os.replace(f + '.tmp', f + '.webp')
+                    a = open(a, 'rb').read()
+                    kho.ghi(f + '.bin', gzip.compress(len(a).to_bytes(4, 'big') + a + open(x, 'rb').read(), 9, mtime=0))
+                return khoa, ten, None
             u, v = k.goi('Spine')[(p, 'sp.SkeletonData')]
             u2, v2 = k.goi('Spine').get((p, 'cc.Texture2D'), ('', ''))
-            ten = 'sp3_%s.%s.%s.webp' % (n, v, v2)
+            ten = 'sp4_%s.%s.%s.webp' % (n, v, v2)
             if os.path.exists(MEDIA + '/' + ten):
                 return khoa, ten, None
-            return khoa, ten, ((k.tai('Spine', p, 'sp.SkeletonData'), k.tai('Spine', p, 'cc.Asset'), k.tai('Spine', p, 'cc.Texture2D')), MEDIA + '/' + ten, 1900 if n.startswith('fight_') else 1400, CAT.get(n, 0))
+            return khoa, ten, ((k.tai('Spine', p, 'sp.SkeletonData'), k.tai('Spine', p, 'cc.Asset'), k.tai('Spine', p, 'cc.Texture2D')), MEDIA + '/' + ten, CAT.get(n, 0))
         except Exception as e:
             loi.append('%s: %s' % (khoa, repr(e)[:120]))
             return khoa, None, None
@@ -286,7 +293,7 @@ def cap_nhat(k=None, goc=None, ngay=None, ngay_goc=None, bat_buoc=False):
         o = []
         for t in L:
             for t in [t] + t.get('skin', []):
-                o += [x['f'] for x in t['hinh']] + [g['f'] for g in t['giong'] if g['f']] + [q['icon'] for q in t['kynang'] if q['icon']] + ([t['nen']] if t.get('nen') else [])
+                o += [x['f'] for x in t['hinh']] + [['hc', x['f'][1]] for x in t['hinh'] if x['f'][0] == 'sp'] + [g['f'] for g in t['giong'] if g['f']] + [q['icon'] for q in t['kynang'] if q['icon']] + ([t['nen']] if t.get('nen') else [])
         return o
 
     def ghi_trang(m, loi):
@@ -302,7 +309,7 @@ def cap_nhat(k=None, goc=None, ngay=None, ngay_goc=None, bat_buoc=False):
                     c['giong'] += [dict(g, ten=g['ten'] + ' (bản khác)') for g in x_['giong']]
                     sk_.remove(x_)
             for x_ in [t] + t.get('skin', []):
-                x_['hinh'] = [dict(f=F(x['f']), ten=x['ten']) for x in x_['hinh'] if F(x['f'])]
+                x_['hinh'] = [dict(f=F(x['f']), ten=x['ten'], **({'hc': F(['hc', x['f'][1]])} if x['f'][0] == 'sp' and F(['hc', x['f'][1]]) else {})) for x in x_['hinh'] if F(x['f'])]
                 x_['giong'] = [dict(f=F(x['f']), ten=x['ten'], loi=x['loi']) for x in x_['giong'] if F(x['f']) or x['loi']]
                 bv, co_ = {}, set()                                          # hai tên tệp cùng một nội dung (mã bản giống nhau): giữ một, lấy lời nếu có
                 for g in x_['giong']:

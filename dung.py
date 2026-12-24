@@ -16,6 +16,7 @@ import kho  # noqa: E402
 import tailieu  # noqa: E402
 
 DANG, HONG, SITE = kho.DL + '/dang.json', kho.DL + '/hong/hong.json', os.path.join(GOC, '_site')
+SPJS = GOC + '/sapramat/web/spine.js'
 THIEU_TOI_DA = 20                                                         # thiếu nhiều tệp hơn mức này thì giữ trang cũ
 
 
@@ -31,7 +32,7 @@ def tep_dung(d):
     o = {d.get('nen')} | {f for v in d['vo'].values() for f in v.values()} | {x['f'] for x in d['le']}
     for t in d['the']:
         for x in [t] + t.get('skin', []):
-            o |= {h['f'] for h in x['hinh'] + x['giong']} | {q['icon'] for q in x['kynang']} | {x.get('nen')}
+            o |= {h['f'] for h in x['hinh'] + x['giong']} | {h['hc'] + d_ for h in x['hinh'] if h.get('hc') for d_ in ('.bin', '.webp')} | {q['icon'] for q in x['kynang']} | {x.get('nen')}
     return o - {None}
 
 
@@ -67,88 +68,6 @@ def ma_hoa(d, khoa):
     return chung.encrypt(k, padding.OAEP(padding.MGF1(h), h, None)) + iv + AESGCM(k).encrypt(iv, gzip.compress(json.dumps(d, ensure_ascii=False, separators=(',', ':')).encode('utf-8')), None)
 
 
-def spine_site(d):
-    """Render Spine animations thành animated WebP vào _site/spine/."""
-    from concurrent.futures import ThreadPoolExecutor
-    from PIL import Image
-    from sapramat.spine_render import load, parse_atlas, apply_anim, build_mesh, render_frame, anim_duration, save_animated_webp
-    import numpy as np
-    k = kho.Kho()
-    k.tim()
-    sp_goi = k.goi('Spine')
-    beauty = {}
-    for (duong, loai), (u, v) in sp_goi.items():
-        if not duong.startswith('Beauty/'):
-            continue
-        ten = duong.split('/')[1]
-        beauty.setdefault(ten, {})[loai] = duong
-    spine_map = {}
-    for t in d['the']:
-        for h in t['hinh']:
-            f = h.get('f', '')
-            if f.startswith('sp_beauty_'):
-                name = f.split('.')[0][3:]
-                if name in beauty:
-                    spine_map[t['khoa']] = name
-                break
-    if not spine_map:
-        return
-    os.makedirs(SITE + '/spine', exist_ok=True)
-    manifest = {}
-    FPS = 10
-    MAX_DUR = 3.0
-    SIZE = 256
-    QUALITY = 60
-
-    def render_mot(item):
-        khoa, ten = item
-        info = beauty[ten]
-        try:
-            skel_f = k.tai('Spine', info['sp.SkeletonData'], 'sp.SkeletonData')
-            atlas_f = k.tai('Spine', info['cc.Asset'], 'cc.Asset')
-            tex_f = k.tai('Spine', info['cc.Texture2D'], 'cc.Texture2D')
-            if not skel_f or not atlas_f or not tex_f:
-                return khoa, ten, False
-            with open(skel_f, 'rb') as fi:
-                skel_data = fi.read()
-            with open(atlas_f, 'r', encoding='utf-8') as fi:
-                atlas_text = fi.read()
-            tex = Image.open(tex_f)
-            sk = load(skel_data)
-            at = parse_atlas(atlas_text)
-            pg = next((v for v in at.values() if 'format' in v), None)
-            tW, tH = [int(x) for x in pg['size'].split(',')] if pg else (tex.width, tex.height)
-            iW, iH = tex.width, tex.height
-            tex_arr = np.array(tex.convert('RGBA'))
-            anim_name = 'idle' if 'idle' in sk['anims'] else next(iter(sk['anims']), None)
-            if not anim_name:
-                return khoa, ten, False
-            am = sk['anims'][anim_name]
-            dur = min(anim_duration(am), MAX_DUR)
-            n_frames = max(1, int(dur * FPS))
-            frames = []
-            scale = ox = oy = None
-            for fi in range(n_frames):
-                t = fi / FPS
-                state = apply_anim(sk, anim_name, t)
-                meshes = build_mesh(state['bones'], state['slots'], sk['skin'], at, tW, tH, iW, iH)
-                img, scale, ox, oy = render_frame(meshes, tex_arr, iW, iH, SIZE, SIZE, scale, ox, oy)
-                frames.append(img)
-            out_path = SITE + '/spine/' + ten + '.webp'
-            save_animated_webp(frames, out_path, fps=FPS, quality=QUALITY)
-            return khoa, ten, True
-        except Exception as e:
-            print('Spine %s: %s' % (ten, repr(e)[:120]))
-            return khoa, ten, False
-
-    with ThreadPoolExecutor(4) as ex:
-        for khoa, ten, ok in ex.map(render_mot, spine_map.items()):
-            if ok:
-                manifest[khoa] = ten
-    kho.ghi(SITE + '/spine/manifest.json', json.dumps(manifest))
-    print('Spine: %d/%d tướng' % (len(manifest), len(spine_map)))
-
-
 def dung_site(d, html, khoa):
     shutil.rmtree(SITE, ignore_errors=True)
     os.makedirs(SITE + '/media')
@@ -159,7 +78,7 @@ def dung_site(d, html, khoa):
     for f in os.listdir(capnhat.MEDIA):                                    # tệp của bản cũ: bỏ để bộ nhớ tạm không phình
         if f not in dung:
             os.remove(capnhat.MEDIA + '/' + f)
-    spine_site(d)
+    shutil.copyfile(SPJS, SITE + '/spine.js')
     kho.ghi(SITE + '/index.html', html)
     with open(SITE + '/trang.kin', 'wb') as f:
         f.write(ma_hoa(d, khoa))
@@ -188,7 +107,7 @@ def main():
     if not khoa:
         raise SystemExit('Thiếu khoa.json: không đăng trang khi chưa có mật khẩu.')
     assert '/*DU_LIEU*/' in html
-    html = html.replace('/*DU_LIEU*/', 'window.ONLINE=%s;' % json.dumps({k: v for k, v in khoa.items() if k != 'chung'}), 1)
+    html = html.replace('/*DU_LIEU*/', 'window.ONLINE=%s;window.SPV="%s";' % (json.dumps({k: v for k, v in khoa.items() if k != 'chung'}), hashlib.md5(open(SPJS, 'rb').read()).hexdigest()[:8]), 1)
     moi = dict(trang=dau(d), web=hashlib.md5(html.encode('utf-8')).hexdigest())
     doi = any(dang.get(k) != v for k, v in moi.items()) or '--luon-dung' in sys.argv
     if doi:
