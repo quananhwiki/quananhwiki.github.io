@@ -224,7 +224,7 @@ class TinhNang:
         k += self.ph('Chỉ số', self.bang('Chỉ số theo cấp', ['Cấp', 'Chỉ số', 'Bậc'], self.moc(R, lambda r: [self.ctn(r['wholeattr']), r['grade']], 25), 'Chỉ số là tổng tới cấp đó, cộng cho toàn đội.'))
         k += self.ph('Chi phí', self.phi('Chi phí nâng cấp', R, 'cost', 1, 25))
         k.append(self.huong_dan('218', ('323', '327')))
-        self._tn('ngocty', 'Cấp Ngọc Tỷ', 'Ngọc Tỷ', 0, k, [(self.kh('JadeSeal:SpriteFrame/' + t), 'Cấp %s–%s' % (L[0]['level'], L[-1]['level'])) for t, L in reversed(V.items())], 'Nâng tới cấp %s, mỗi cấp nhận Điểm Phú Linh' % R[-1]['level'])
+        self._tn('ngocty', 'Ngọc Tỷ', 'Ngọc Tỷ', 0, k, [(self.kh('JadeSeal:SpriteFrame/' + t), 'Cấp %s–%s' % (L[0]['level'], L[-1]['level'])) for t, L in reversed(V.items())], 'Nâng tới cấp %s, mỗi cấp nhận Điểm Phú Linh' % R[-1]['level'])
 
     def tn_phu_linh(self):
         TA, UP = hang(self.T, 'EmperorSeal_talent'), self.nhom_dong('EmperorSeal_talentup', 'talentId')
@@ -293,7 +293,7 @@ class TinhNang:
         x = lambda i: self.ghi_mon(self.mon(self.bien(i)))
         k += self.ph('Tẩy luyện', self.o('Tẩy luyện', [['Mỗi lần tẩy', x('1300115')], ['Mỗi dòng muốn khóa', 'thêm ' + x('1300116')], ['Điều kiện', 'ấn Vô Song, từ 1 sao']], moi=False))
         k.append(self.huong_dan('218', ('325',)))
-        self._tn('dongan', 'Dòng thuộc tính Ấn Thụ', 'Ngọc Tỷ', 4, k, [(self.tex('JadeSeal:Texture/yinshou_76170300'), 'Ấn Thụ')], 'Dòng ngẫu nhiên, tỷ lệ và tẩy luyện')
+        self._tn('dongan', 'Tẩy Luyện Ấn Thụ', 'Ngọc Tỷ', 4, k, [(self.tex('JadeSeal:Texture/yinshou_76170300'), 'Ấn Thụ')], 'Dòng ngẫu nhiên, tỷ lệ và tẩy luyện')
 
     # ---- Võ tướng
     def tn_cap_tuong(self):
@@ -301,7 +301,7 @@ class TinhNang:
         R_ = [r for r in R if r is not R[-1]]
         k = self.ph('Chi phí', self.phi('Chi phí nâng cấp một tướng', R_, 'consumes', 1, 20))
         k += self.ph('Đột phá', self.bang('Mốc đột phá', ['Tới cấp', 'Lên được bậc'], [['Cấp ' + r['level'], 'Bậc %d' % (int(r['grade_limit']) + 1)] for r in R if r['upgrade'] == '1'], 'Tới các cấp này phải đột phá mới nâng tiếp được.'))
-        self._tn('captuong', 'Cấp Võ Tướng', 'Võ tướng', 0, k, [(self.tex('Item/ItemIcon/item_icon_100004'), 'EXP Tướng')], 'Chi phí nâng tướng từ cấp 1 tới %s' % R[-1]['level'])
+        self._tn('captuong', 'Bồi Dưỡng Võ Tướng', 'Võ tướng', 0, k, [(self.tex('Item/ItemIcon/item_icon_100004'), 'EXP Tướng')], 'Chi phí nâng tướng từ cấp 1 tới %s' % R[-1]['level'])
 
     def tn_hao_kiet(self):
         R = hang(self.T, 'HeroicBookLevel_HeroicBook')
@@ -361,7 +361,7 @@ class TinhNang:
         for j, L in sorted(G.items()):
             k += self.ph('Chỉ số', self.bang('Chỉ số theo cấp', ['Cấp', 'Cộng cho tướng nghề này', 'Cộng cho toàn đội'], self.moc(L, lambda r: [self.ctn(r['job_attr']), self.ctn(r['general_attr'])], 15), 'Chỉ số là tổng tới cấp đó.'), nhom=NGHE_[j])
         k += self.ph('Chi phí', self.phi('Chi phí nâng cấp (4 nghề như nhau)', G['1'], 'cost', 1, 15))
-        self._tn('thanvo', 'Thần Võ Nghề Nghiệp', 'Võ tướng', 4, k, [(self.kh('JobWeapon:SpriteFrame/' + hinh[j]), self._chu(L[0]['name'])) for j, L in sorted(G.items())], 'Mỗi nghề một món, nâng tới cấp %s' % G['1'][-1]['level'], 'Các món lắp vào Thần Võ xem ở mục Thần Võ.')
+        self._tn('thanvo', 'Thần Võ', 'Võ tướng', 4, k, [(self.kh('JobWeapon:SpriteFrame/' + hinh[j]), self._chu(L[0]['name'])) for j, L in sorted(G.items())], 'Mỗi nghề một món, nâng tới cấp %s' % G['1'][-1]['level'], 'Các món lắp vào Thần Võ xem ở mục Thần Võ.')
 
     def tn_tran_hinh(self):
         F = {}
@@ -375,7 +375,7 @@ class TinhNang:
         for s, L in A.items():
             s = re.sub(r'\((\d+)-(\d+)\]', r'trên \1 tới \2', s).replace('≥', 'từ ')
             k += self.ph('Theo tư chất', self.bang('Tướng tư chất ' + s, ['Ra trận', 'Cộng thêm'], [[r['battlenumber'] + ' tướng', doi(r['buff'])] for r in L]))
-        self._tn('tranhinh', 'Cộng hưởng đội hình', 'Võ tướng', 5, k, [(self.kh('Zhenying/TextTexture/ZhenYing1/zhenying_0' + t), self._chu(L[0]['name'])) for t, L in F.items()], 'Cộng thêm khi ra trận nhiều tướng cùng phe hoặc tư chất cao')
+        self._tn('tranhinh', 'Xếp Trận', 'Võ tướng', 5, k, [(self.kh('Zhenying/TextTexture/ZhenYing1/zhenying_0' + t), self._chu(L[0]['name'])) for t, L in F.items()], 'Cộng thêm khi ra trận nhiều tướng cùng phe hoặc tư chất cao')
 
     # ---- Toàn đội
     def tn_than_thu(self):
@@ -410,7 +410,7 @@ class TinhNang:
             k += self.ph('Ngưng luyện', self.bang('Chỉ số ngưng luyện', ['Bậc', 'Chỉ số khi đủ bậc', 'Cần lửa cấp'], [['Bậc ' + r['star'], self.ctn(mot(r['attr'])), r['level']] for r in R], 'Mỗi bậc gồm 5 nấc.'), nhom=ten.get(i, i))
         k += self.ph('Chi phí ngưng luyện', self.phi('Chi phí ngưng luyện (hai ngọn như nhau, tính theo nấc)', P['1'], 'cost', 0, 5, cap='actual_star', chu='Nấc'))
         k.append(self.huong_dan('38'))
-        self._tn('hoachung', 'Hỏa Chủng Thần Toại', 'Toàn đội', 1, k, [(self.kh('GodTree:Stage/Texture/huozhong_%d' % i), '') for i in (5, 4, 3, 2, 1)], 'Hai ngọn lửa, mỗi ngọn tăng chỉ số cho các phe của mình')
+        self._tn('hoachung', 'Hỏa Chủng', 'Toàn đội', 1, k, [(self.kh('GodTree:Stage/Texture/huozhong_%d' % i), '') for i in (5, 4, 3, 2, 1)], 'Hai ngọn lửa, mỗi ngọn tăng chỉ số cho các phe của mình')
 
     def tn_quan_chuc(self):
         R = hang(self.T, 'Officia_officia')
@@ -454,14 +454,14 @@ class TinhNang:
         for r in hang(self.T, 'Stratagem_StratagemDevil'):
             ten.setdefault(r['model_id'], self._chu(r['name']))
         k += self.ph('Đồ giám', self.bang('Thưởng đồ giám', ['Kỳ Mưu', 'Chỉ số'], [[ten[r['id']], self.ctn(r['attr'])] for r in hang(self.T, 'Stratagem_StratagemHandbook') if r['id'] in ten]))
-        self._tn('giasach', 'Giá Sách Kỳ Mưu', 'Bộ sưu tầm', 0, k, [(self.kh('Stratagem:_ResStatic/Texture/qimou_shujia'), '')], 'Tàng Thư Các: nâng tới cấp %s, %d bậc' % (R[-1]['level'], len(C)))
+        self._tn('giasach', 'Giá Sách', 'Bộ sưu tầm', 0, k, [(self.kh('Stratagem:_ResStatic/Texture/qimou_shujia'), '')], 'Tàng Thư Các: nâng tới cấp %s, %d bậc' % (R[-1]['level'], len(C)))
 
     def tn_tang_pham(self):
         R = hang(self.T, 'Antique_AppraisalLevel')
         k = self.ph('Chỉ số', self.bang('Chỉ số giám định', ['Cấp', 'Chỉ số'], self.moc(R, lambda r: [self.ctn(r['attr_grow_up'])], 20), 'Chỉ số là tổng tới cấp đó, cộng cho toàn đội.'))
         k += self.ph('Chi phí', self.phi('Chi phí giám định', R, 'consumes', 0, 50))
         k += [self.huong_dan('190')]
-        self._tn('giamdinh', 'Giám định Tàng Phẩm', 'Bộ sưu tầm', 1, k, [(self.tex('Item/ItemIcon/item_icon_110236'), 'Tinh Trần'), (self.tex('Item/ItemIcon/item_icon_110237'), 'Tinh Thạch')], 'Nâng tới cấp %s' % R[-1]['level'])
+        self._tn('giamdinh', 'Giám Bảo', 'Bộ sưu tầm', 1, k, [(self.tex('Item/ItemIcon/item_icon_110236'), 'Tinh Trần'), (self.tex('Item/ItemIcon/item_icon_110237'), 'Tinh Thạch')], 'Nâng tới cấp %s' % R[-1]['level'])
 
     def tn_cam_nang(self):
         S, L = hang(self.T, 'Mountings_Study'), hang(self.T, 'Mountings_TotalLevel')
@@ -474,7 +474,7 @@ class TinhNang:
             dong.append(['Tổng cấp ' + SO(r['level']), self.ctn(r['attr']), self.ctn(self.cong(tich))])
         k += self.ph('Tổng cấp', self.bang('Thưởng tổng cấp Cẩm Nang', ['Mốc', 'Mốc này thêm', 'Cộng dồn'], dong, 'Cộng cho toàn đội.'))
         k.append(self.huong_dan('132'))
-        self._tn('khocamnang', 'Kho Cẩm Nang', 'Bộ sưu tầm', 2, k, [(self.kh('Item/quality/HeroTipsQuality/jinnang_wushuang'), '')], '%s giai đoạn và %d mốc tổng cấp' % (S[-1]['stage'], len(L)))
+        self._tn('khocamnang', 'Cẩm Nang Khố', 'Bộ sưu tầm', 2, k, [(self.kh('Item/quality/HeroTipsQuality/jinnang_wushuang'), '')], '%s giai đoạn và %d mốc tổng cấp' % (S[-1]['stage'], len(L)))
 
     def tn_cau_ca(self):
         NG = {r['id']: self._chu(r['name']) for r in hang(self.T, 'FishingSecret_FishingGround')}
@@ -494,7 +494,7 @@ class TinhNang:
         k += self.ph('Ngư Phủ', self.bang('Chỉ số theo cấp Ngư Phủ', ['Cấp', 'Chỉ số', 'Giữ tối đa', 'Ngư trường mở'], self.moc(D, lambda r: [self.ctn(r['attr']), r['fb_max_limit'] + ' mồi câu', str(len(re.findall(r'\d{4}', r['fishing_ground'])))], 10), 'Chỉ số là tổng tới cấp đó, cộng cho toàn đội.'))
         k += self.ph('Sao cá Đỏ', self.o('Nâng sao', [[r['star'] + ' sao', 'chỉ số sổ cá +%g%%, tốn %s' % (int(r['attr_up']) / 100, self.ghi_mon(self.mon(r['consume'])))] for r in hang(self.T, 'FishingSecret_FishingRiseStar') if r['star'] != '0'], moi=False))
         k.append(self.huong_dan('111'))
-        self._tn('cauca', 'Phù Ba Điếu Ảnh (câu cá)', 'Bộ sưu tầm', 3, k, [(self.kh('Fishing:SpriteFrame/BigRod/Big_%d' % i), 'Cần câu') for i in (1005, 1004, 1003, 1002, 1001)], '%d loài cá, %d ngư trường' % (len(F), len(NG)))
+        self._tn('cauca', 'Phù Ba Điếu Ảnh', 'Bộ sưu tầm', 3, k, [(self.kh('Fishing:SpriteFrame/BigRod/Big_%d' % i), 'Cần câu') for i in (1005, 1004, 1003, 1002, 1001)], '%d loài cá, %d ngư trường' % (len(F), len(NG)))
 
     # ---- Quân đoàn và Cửu Châu
     def tn_quan_doan(self):
@@ -533,7 +533,7 @@ class TinhNang:
             k += self.ph('Kỹ năng', self.o(ten, [[self._chu(self.sk[i]['Name']) or 'Kỹ năng', self._chu(self.sk[i]['Desc'])] for i in ids if i in self.sk], moi=False))
         k += self.ph('Quân hàm', self.bang('Quân hàm', ['Quân hàm', 'Chiến công cần', 'Số tướng', 'Thưởng'], [['%s. %s' % (r['level'], self._chu(r['name'])), SO(r['exp']), r['hero_num'], self.ghi_mon(self.mon(r['reward']))] for r in V]))
         k += self.ph('Quan viên', self.bang('Quan viên', ['Chức', 'Số người', 'Cộng thêm'], [[self._chu(r['position']), r['num'], self.ctn(r['attr'])] for r in hang(self.T, 'Worldwar_officials')]))
-        self._tn('cuuchau', 'Thiên phú Cửu Châu', 'Quân đoàn và Cửu Châu', 1, k, [(self.tex('Item/ItemIcon/item_icon_364912'), 'Điểm Thiên Phú Cửu Châu')], 'Thiên phú, quân hàm và quan viên')
+        self._tn('cuuchau', 'Phong Chiếu Cửu Châu', 'Quân đoàn và Cửu Châu', 1, k, [(self.tex('Item/ItemIcon/item_icon_364912'), 'Điểm Thiên Phú Cửu Châu')], 'Thiên phú, quân hàm và quan viên')
 
     # ---- bù vào trang đã có
     def tn_bau_vat(self):

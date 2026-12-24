@@ -15,8 +15,22 @@ from tinhnang import TinhNang
 HAN = re.compile('[\u4e00-\u9fff]')
 DICH = [('基础攻击', 'Tấn công cơ bản '), ('基础生命', 'HP cơ bản '), ('伤害加成', 'Tăng Sát Thương '), ('普攻', 'Công Thường'),
         ('对敌方单体造成攻击力100%的伤害。', 'Gây Sát Thương bằng 100% Công lên 1 mục tiêu địch')]
-LOAI = [('thu', 'Thần Thú'), ('yl', 'Yêu Linh'), ('tuong', 'Tướng'), ('cn', 'Cẩm Nang'), ('bv', 'Báu Vật'), ('nt', 'Ngọc Tỷ'),
-        ('nh', 'Nhân Hoàng'), ('km', 'Kỳ Mưu'), ('tv', 'Thần Võ'), ('cv', 'Cổ Vật'), ('cm', 'Chiến Mã'), ('bc', 'Bảo Châu'), ('tb', 'Trang Bị'), ('tn', 'Tính Năng'), ('nc', 'Nhân Vật Chính'), ('quai', 'Quái'), ('khac', 'Khác')]
+LOAI = [('thu', 'Thần Thú'), ('yl', 'Yêu Linh'), ('tuong', 'Võ Tướng'), ('cn', 'Cẩm Nang'), ('bv', 'Báu Vật'), ('nt', 'Ấn Thụ'),
+        ('nh', 'Nhân Hoàng'), ('km', 'Kỳ Mưu'), ('tv', 'Thần Võ'), ('cv', 'Tàng Phẩm'), ('cm', 'Chiến Mã'), ('bc', 'Bảo Châu'), ('tb', 'Trang Bị'), ('tn', 'Tính Năng'), ('nc', 'Nhân Vật Chính'), ('quai', 'Quái'), ('khac', 'Khác')]
+# menu của wiki xếp y như game: 5 nút dưới màn hình chính, công trình trong Thành Chính, thẻ trong trang Võ Tướng. Tên lấy từ bộ chữ của game.
+# Riêng nhóm công trình trong Thành Chính đặt là 'Tính Năng' theo ý chủ trang.
+# (mã nút, tên nút, [(mã mục, tên mục, [loại | loại/nhóm | mã trang])])
+MENU = [
+    ('vt', 'Võ Tướng', [('tuong', 'Võ Tướng', ['tuong']), ('boiduong', 'Bồi Dưỡng', ['tn:captuong', 'tn:thanbinh']), ('thanlien', 'Thần Liên', ['tn:thanlien']),
+                        ('trangbi', 'Trang Bị', ['tb/Trang Bị', 'tb/Hổ Phù', 'tb/Tướng Ấn', 'bv']), ('camnang', 'Cẩm Nang', ['tn:khocamnang', 'cn']), ('trangsuc', 'Trang Sức', ['tb/Binh Pháp', 'tb/Bảo Thạch']),
+                        ('tangpham', 'Tàng Phẩm', ['cv']), ('xeptran', 'Xếp Trận', ['tn:tranhinh'])]),
+    ('tc', 'Tính Năng', [('nhanvat', 'Nhân Vật Chính', ['nc:tinhchau', 'tn:quanchuc', 'nc']), ('sonhai', 'Sơn Hải Linh Quyển', ['thu']), ('linhtrach', 'Linh Trạch', ['yl', 'tb/Linh Khí']),
+                           ('thanvo', 'Thần Võ', ['tn:thanvo', 'tv']), ('tinhdo', 'Tinh Đồ', ['tn:tinhdo']), ('ngocty', 'Ngọc Tỷ', ['tn:ngocty', 'tn:phulinh', 'tn:minhvan', 'tn:dinh', 'tn:dongan', 'nt']),
+                           ('tangthucac', 'Tàng Thư Các', ['tn:giasach', 'km']), ('nhanhoang', 'Nhân Hoàng', ['nh', 'tb/Danh Khí']), ('quandoan', 'Quân Đoàn', ['tn:quandoan']), ('aocanh', 'Ảo Cảnh', ['tn:cauca']),
+                           ('phonghoadai', 'Phong Hỏa Đài', ['tn:cuuchau'])]),
+    ('td', 'Trú Địa', [('dinhphu', 'Dinh Phủ', ['tn:dinhphu']), ('thanthu', 'Thần Thụ', ['tn:thanthu', 'tn:hoachung']), ('haokiet', 'Hào Kiệt Thư', ['tn:haokiet', 'tn:thanbinhthu']), ('tangbaocac', 'Tàng Bảo Các', ['tn:giamdinh'])]),
+    ('cc', 'Chinh Chiến', [('quai', 'Quái', ['quai'])]),
+    ('kh', 'Khác', [('chuamo', 'Chưa mở trong game', ['cm', 'bc']), ('khac', 'Chưa rõ loại', ['khac'])])]
 SAO05 = ['%d sao' % i for i in range(6)]
 CAP6 = ['Cấp %d' % i for i in range(1, 7)]
 SAO_YL = ['%d sao' % i for i in (0, 3, 6, 9, 12, 15)]
@@ -26,9 +40,9 @@ SAO_BV = ['0 sao', '3 sao', '5 sao']
 PHAM = {0: 'Trắng', 1: 'Lục', 2: 'Lam', 3: 'Tím', 4: 'Cam', 5: 'Đỏ', 8: 'Vô Song', 9: 'Trân Phẩm', 10: 'Trân Phẩm'}
 TUONG = {47: 'Hồn tướng', 46: 'Linh tướng', 45: 'Ma tướng', 44: 'Thần tướng', 40: 'Tướng Vô Song', 14: 'Tướng Truyền Thuyết', 13: 'Tướng Hiếm', 12: 'Tướng Phi Phàm', 11: 'Tướng Trác Việt', 10: 'Tướng Thường'}
 PHE = {'41': 'Tướng Ngụy', '42': 'Tướng Thục', '43': 'Tướng Ngô', '44': 'Thần tướng', '45': 'Ma tướng', '46': 'Linh tướng', '47': 'Hồn tướng'}
-NHOM_TB = ['Trang bị võ tướng', 'Hổ Phù', 'Tướng Ấn', 'Binh Pháp', 'Bảo Thạch', 'Phụ kiện Yêu Linh', 'Trang bị Nhân Hoàng']
+NHOM_TB = ['Trang Bị', 'Hổ Phù', 'Tướng Ấn', 'Binh Pháp', 'Bảo Thạch', 'Linh Khí', 'Danh Khí']
 BO_PHAN = {'1': 'Vũ khí', '2': 'Áo giáp', '3': 'Mũ', '4': 'Giày'}
-PHU_KIEN = {'1': 'Hoa tai', '2': 'Nhẫn', '3': 'Vòng tay', '4': 'Dây chuyền'}
+PHU_KIEN = {'1': 'Khuyên Tai', '2': 'Nhẫn', '3': 'Vòng tay', '4': 'Dây chuyền'}
 PHAM_HP = {'1': 'Lục', '2': 'Lam', '3': 'Tím', '4': 'Cam', '5': 'Đỏ', '6': 'Vô Song'}
 NGHE = {'1': 'Hổ Vệ', '2': 'Tiên Phong', '3': 'Mưu Sĩ', '4': 'Phương Sĩ'}
 
@@ -780,7 +794,7 @@ class Do(TinhNang):
                 x = 'cv:' + r['id']
                 self.xep(x, r['quality'], int(r['suit_id'] or 0) * 1000 + int(r['id'][-3:]))
                 self.them(x, r['isshow'] != '0', chu(r['name']), k, [(self.sp(r['model']), ''), icon(r)],
-                          phu='%s · %s' % (chu(r['type_name']), 'dành cho ' + t['ten'] if t else 'dùng chung' if not b else 'tướng ' + r['hero_id']), cancu='bảng Cổ Vật của game')
+                          phu='%s · %s' % (chu(r['type_name']), 'dành cho ' + t['ten'] if t else 'dùng chung' if not b else 'tướng ' + r['hero_id']), cancu='bảng Tàng Phẩm của game')
                 if b:
                     self.the[x].update(cua=t['khoa'] if t else '', cung=[y for y in b['mon'] if y != x])
         for t in self.the.values():
@@ -965,7 +979,7 @@ class Do(TinhNang):
         H += [(self.tex('Item/RoleEquip/zhuangbei_fuwen' + p), chu(n)) for p, n in sorted({(r['part'], r['name']) for r in C}, key=lambda x: int(x[0]))]
         self.them('nc:tinhchau', True, 'Tinh Châu', k, H, phu='Trang bị của nhân vật chính, 12 viên, chỉ số cộng cho toàn đội', cancu='bảng Tinh Châu của game')
         self.xep('nc:tinhchau', 8, 0)
-        self.the['nc:tinhchau'].update(tl_bac='Trang bị nhân vật chính', vt=self.vat_tu([q for q in k if q]), htt=self.hinh_tt([q for q in k if q]))
+        self.the['nc:tinhchau'].update(tl_bac='Tinh Châu', vt=self.vat_tu([q for q in k if q]), htt=self.hinh_tt([q for q in k if q]))
 
     def _tb(self, ma, ten, nhom, stt, k, H, phu, q=8, dd=''):
         self.them('tb:' + ma, True, ten, k, [h for h in H if h[0]], phu=phu, dd=dd, cancu='bảng trang bị của game')
@@ -1177,7 +1191,7 @@ class Do(TinhNang):
             H = {}
             for r in reversed(L):
                 H.setdefault(r['icon'], (icon(r['icon']), PHAM[int(r['quality'])]))
-            self._tb('yl' + p, PHU_KIEN[p], NHOM_TB[5], i, k, list(H.values()), 'Phụ kiện của Yêu Linh, %d cấp' % len(L))
+            self._tb('yl' + p, PHU_KIEN[p], NHOM_TB[5], i, k, list(H.values()), 'Linh Khí của Yêu Linh, %d cấp' % len(L))
 
     def tb_danh_khi(self, gia, icon):
         E, Q = {}, {r['id']: chu(r['name']) for r in hang(self.T, 'Emperor_QualityName')}
@@ -1287,7 +1301,7 @@ class Do(TinhNang):
                 goc = next((x for x in hang(self.T, 'Antique_Antique') if x['id'][:4] == m[:4]), r)
                 self.xep('cv:' + m, q, int(m))
                 self.them('cv:' + m, False, chu(goc['name']), [], [(self.sp(goc['model']), ''), (self.tex('Item/Antique/Small/cangpin_s_' + goc['icon']), 'Biểu tượng')],
-                          phu='%s · %s' % (chu(goc['type_name']), 'dành cho ' + t['ten'] if t else nghe), cancu='mã có trong hộp quà của game, bảng Cổ Vật chưa ghi; tướng ghép theo nghề và thứ tự ra mắt')
+                          phu='%s · %s' % (chu(goc['type_name']), 'dành cho ' + t['ten'] if t else nghe), cancu='mã có trong hộp quà của game, bảng Tàng Phẩm chưa ghi; tướng ghép theo nghề và thứ tự ra mắt')
                 self.the['cv:' + m].update(cua=t['khoa'] if t else '', cung=['cv:' + y for y in sorted(ma) if y != m], nhan='nhieu' if len(ung) == 1 else 'thutu')
             if t:
                 cho.remove(t)
@@ -1379,7 +1393,26 @@ class Do(TinhNang):
         self.bo_tai_lieu()
         self.tu_ghep()
         self.chia_bac()
+        self.xep_menu()
         return self.the
+
+    def xep_menu(self):
+        """Đặt từng trang vào đúng chỗ của nó trong menu game: mc = mã mục, nh = tên nhóm trong mục, _mi = thứ tự."""
+        tim, ten = {}, dict(LOAI)
+        n = 0
+        for _, _, muc in MENU:
+            for ma, tm, chon in muc:
+                for c in chon:
+                    n += 1
+                    tim[c] = (ma, tm, n, len(chon) > 1)
+        for k, t in self.the.items():
+            l, b = t['loai'], t['bac']
+            ma, tm, i, nhieu = tim.get(k) or tim.get(l + '/' + b) or tim[l]
+            if l in ('tn', 'tb'):
+                t['bac'] = tm if l == 'tn' else b
+            t['mc'] = ma
+            t['nh'] = tm if l == 'tn' or k in tim else b if l == 'tb' or not nhieu else ' · '.join(x for x in (ten[l], b) if x)
+            t['mi'] = i
 
     def chia_bac(self):
         """Gắn bậc (tên + số để xếp) và thứ tự ra mắt; món chưa có bảng lấy bậc của món cùng loại ngay trước nó."""

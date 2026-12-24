@@ -312,7 +312,7 @@ def cap_nhat(k=None, goc=None, ngay=None, ngay_goc=None, bat_buoc=False):
     for x in the:
         dau.setdefault(x, ngay)
     thu_tu = {x: i for i, (x, _) in enumerate(phathien.LOAI)}
-    ds = sorted(the.values(), key=lambda t: (thu_tu.get(t['loai'], 99), t['tt']))
+    ds = sorted(the.values(), key=lambda t: (t['mi'], thu_tu.get(t['loai'], 99), t['tt']))
     sk = {t['sukien'].lower(): t['khoa'] for t in ds if t['sukien']}
     ve_, thay = [], set()
     for _, tenve, s in d.ve():
@@ -368,7 +368,7 @@ def cap_nhat(k=None, goc=None, ngay=None, ngay_goc=None, bat_buoc=False):
                     x_['nen'] = F(x_['nen'])
             t.update(dau=dau[t['khoa']], mo=vua.get(t['khoa']) if t['hien'] else None)
             L.append(t)
-        kho.ghi(TRANG, json.dumps(dict(ngay=ngay_ban, ban=h, tao=int(time.time()), nen=F(['tex', NEN]), vo={a: {q: F(f) for q, f in b.items() if F(f)} for a, b in VO.items()}, loai=[list(x) for x in phathien.LOAI], the=L, ve=ve_[dau_ve:], lich_su=ls[:60],
+        kho.ghi(TRANG, json.dumps(dict(ngay=ngay_ban, ban=h, tao=int(time.time()), nen=F(['tex', NEN]), vo={a: {q: F(f) for q, f in b.items() if F(f)} for a, b in VO.items()}, loai=[list(x) for x in phathien.LOAI], menu=[[g, n, [[m, x] for m, x, _ in L]] for g, n, L in phathien.MENU], the=L, ve=ve_[dau_ve:], lich_su=ls[:60],
                                        le=[dict(kieu=x[0], ten=x[1].split('/')[-1], f=F(x)) for x in le if F(x)], thieu=len(loi)), ensure_ascii=False))
     # đợt 1: món chưa ra hoặc vừa ra, hiện trang ngay; đợt 2: phần còn lại
     uu = [t for t in ds if not t['hien'] or t['khoa'] in vua]
