@@ -10,6 +10,7 @@ import re
 
 import tailieu
 from kho import hang
+from chiendau import ChienDau
 from tinhnang import TinhNang
 
 HAN = re.compile('[\u4e00-\u9fff]')
@@ -29,7 +30,7 @@ MENU = [
                            ('tangthucac', 'Tàng Thư Các', ['tn:giasach', 'km']), ('nhanhoang', 'Nhân Hoàng', ['nh', 'tb/Danh Khí']), ('quandoan', 'Quân Đoàn', ['tn:quandoan']), ('aocanh', 'Ảo Cảnh', ['tn:cauca']),
                            ('phonghoadai', 'Phong Hỏa Đài', ['tn:cuuchau'])]),
     ('td', 'Trú Địa', [('dinhphu', 'Dinh Phủ', ['tn:dinhphu']), ('thanthu', 'Thần Thụ', ['tn:thanthu', 'tn:hoachung']), ('haokiet', 'Hào Kiệt Thư', ['tn:haokiet', 'tn:thanbinhthu']), ('tangbaocac', 'Tàng Bảo Các', ['tn:giamdinh'])]),
-    ('cc', 'Chinh Chiến', [('quai', 'Quái', ['quai'])]),
+    ('cc', 'Chinh Chiến', [('chiendau', 'Chiến Đấu', ['tn:satthuong', 'tn:thuoctinh', 'tn:hieuung']), ('quai', 'Quái', ['quai'])]),
     ('kh', 'Khác', [('chuamo', 'Chưa mở trong game', ['cm', 'bc']), ('khac', 'Chưa rõ loại', ['khac'])])]
 SAO05 = ['%d sao' % i for i in range(6)]
 CAP6 = ['Cấp %d' % i for i in range(1, 7)]
@@ -54,7 +55,7 @@ def chu(s):
     return re.sub(r'[ \t]+', ' ', s).strip(' &')
 
 
-class Do(TinhNang):
+class Do(ChienDau, TinhNang):
     _chu = staticmethod(chu)
 
     def __init__(self, T, rieng=None, tep=None, tl=None):
@@ -1389,6 +1390,7 @@ class Do(TinhNang):
         for t in self.the.values():                                            # bản Thần, Ma bị bỏ vì game đã ra bản Linh cùng tên
             if t['loai'] == 'tuong' and not t['hien'] and t['khoa'] < 'tuong:46' and t['ten'] in ra:
                 t.update(bo_do=True, cancu=t['cancu'] + '; game đã ra bản Linh cùng tên nên bản này có thể đã bị bỏ')
+        self.chien_dau()
         self.cv_an()
         self.bo_tai_lieu()
         self.tu_ghep()
