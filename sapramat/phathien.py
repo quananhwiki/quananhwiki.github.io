@@ -398,7 +398,7 @@ class Do:
             ten = chu(r['name']) if r and r.get('name') else ''
             tkn = chu(self.sk[ids[-1]]['Name'])
             q = (r or {}).get('quality') or (r or {}).get('color')
-            self.xep(loai + ':' + g, q, int(re.sub(r'\D', '', (r or {}).get('model_id') or '') or 0) if loai in ('bv', 'nh') and r else int(g) * 1000)
+            self.xep(loai + ':' + g, q, int(re.sub(r'\D', '', (r or {}).get('model_id') or '') or 0) if r else int(g) * 1000)
             self.them(loai + ':' + g, bool(r) and r.get(cot_hien, '1') != '0', ten, [self.kn(nhankn, ids, nhan)] + (them(r) if r and them else []), hinh(r) if r else [],
                       cancu='bảng %s của game' % kieu)
             t = self.the[loai + ':' + g]
