@@ -50,7 +50,8 @@ def bang(raw):
         i += 1
         for _ in range(k):
             ln = struct.unpack('>I', raw[i:i + 4])[0]
-            d += gzip.decompress(raw[i + 4:i + 4 + ln])
+            x = gzip.decompress(raw[i + 4:i + 4 + ln])
+            d += (b'\n' if d and not d.endswith(b'\n') and x[:1] not in (b'\r', b'\n') else b'') + x        # đoạn trước không có dấu xuống dòng ở cuối: thiếu thì dòng cuối đoạn này dính dòng đầu đoạn sau
             i += 4 + ln
         out[ten] = d.decode('utf-8', 'replace')
     return out

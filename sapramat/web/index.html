@@ -93,7 +93,7 @@ function nhan(s){const m=/^(\d+) sao(.*)$/.exec(s);if(!m||!VO('sao','1')){const 
  const n=+m[1],tg=T&&T.loai==='tuong';let h;if(tg&&n>8)h=`<b class="hh">${hsao(n<12?'h1':n<15?'h2':'h3',1)}<i>${n<12?n-8:n<15?n-11:n-14}</i></b>`;else if(tg)h=n>5?hsao('l2',n-5):hsao('l1',n);
  else{const c=n?(n-1)%5+1:0;h=(c?hsao(String(Math.min(3,Math.ceil(n/5))),c):'')+(!n||['thu','cn','bv','km'].includes(T&&T.loai)?hsao('0',5-c):'')}
  return `<span class="sao${tg?' lua':''}" role="img" aria-label="${n} sao">${h}</span><small class="cs">${n} sao${E(m[2])}</small>`}
-function bacs(k,i){if(k.moi||k.bac.length<2||/^(Mảnh nâng|Chi phí)/.test(k.loai))return k.bac[0][0]?`<table class="bb">${k.bac.map(b=>`<tr><th>${nhan(b[0])}</th><td>${F(b[1])}</td></tr>`).join('')}</table>`:`<div class="n">${F(k.bac[0][1])}</div>`;
+function bacs(k,i){if(k.moi||k.bac.length<2||/^(Mảnh nâng|Chi phí|Thức tỉnh:|Giới hạn)/.test(k.loai))return k.bac[0][0]?`<table class="bb">${k.bac.map(b=>`<tr><th>${nhan(b[0])}</th><td>${F(b[1])}</td></tr>`).join('')}</table>`:`<div class="n">${F(k.bac[0][1])}</div>`;
  return `<div class="n"><div class="bc">${k.bac.map((b,j)=>`<button data-b="${i},${j}" aria-pressed="${j===k.bac.length-1}">${nhan(b[0])}</button>`).join('')}</div><div id="b${i}">${F(k.bac.at(-1)[1])}</div></div>`}
 const cho=k=>co(k).filter(t=>chua(t)&&t.ra).sort((a,b)=>a.ra-b.ra),choi=t=>chua(t)&&t.ra?`Thứ ${t.ra} trong ${cho(t.loai).length} ${E(loai(t.loai))} sắp ra`:'';
 const ds1=t=>co(t.loai).filter(x=>t.loai!=='cv'||x.khoa.slice(0,7)===t.khoa.slice(0,7)).sort((a,b)=>a.lich-b.lich);
