@@ -57,6 +57,7 @@ class Do:
         for b in ('YaoLing', 'JadeSeal'):                                      # hai gói này giữ tranh lớn riêng
             self.anh |= {b + ':' + p for p, t in self.tep.get(b, ()) if t == 'cc.Texture2D' and p.startswith('Texture/')}
         self.loi = {r['musicName']: chu(r['talk']) for r in self._het('Wordshow_Linepresentation')}
+        self.items_name = {r['id']: chu(r['name']) for r in self._het('Item_ItemBase')}
 
     def _het(self, ten):
         import csv
@@ -171,13 +172,43 @@ class Do:
             sao.setdefault(r['model_id'], []).append(['%d sao' % int(r['star_rating'] or 0), self.cs(r['attr'])])
         thu_bb = {r['id']: r for r in hang(self.T, 'DivineBeast_DivineBeast')}
         thu_manh = {}
+        for r in hang(self.T, 'DivineBeast_DivineBeast'):
+            mid = r['model_id']
+            star = int(r['star_rating'] or 0)
+            for c, k in (('unlock_cost', 'mo_khoa'), ('cost', star + 1)):
+                v = r.get(c, '0')
+                if v and v != '0' and ':' in v:
+                    thu_manh.setdefault(mid, {})[k] = thu_manh.get(mid, {}).get(k, 0) + int(v.split(':')[-1])
+        thu_bac = {}
         for r in hang(self.T, 'DivineBeast_BeastGrade'):
             bb = thu_bb.get(r['Beast_id'])
             if bb:
                 cost = r.get('cost', '')
                 if cost and ':' in cost:
-                    thu_manh.setdefault(bb['model_id'], {}).setdefault(int(bb['star_rating'] or 0), 0)
-                    thu_manh[bb['model_id']][int(bb['star_rating'] or 0)] += int(cost.split(':')[-1])
+                    thu_bac.setdefault(bb['model_id'], {}).setdefault(int(bb['star_rating'] or 0), 0)
+                    thu_bac[bb['model_id']][int(bb['star_rating'] or 0)] += int(cost.split(':')[-1])
+        thu_ref = {}
+        for r in hang(self.T, 'DivineBeast_BeastRef'):
+            bid = r['Beast_id']
+            bb = thu_bb.get(bid)
+            if bb:
+                cost = r.get('cost', '0')
+                cs = []
+                if cost and cost != '0':
+                    for p in cost.split('#'):
+                        ps = p.split(':')
+                        if len(ps) >= 2 and int(ps[-1]):
+                            cs.append('%s ×%s' % (self.items_name.get(ps[-2], ps[-2]), ps[-1]))
+                thu_ref.setdefault(bb['model_id'], []).append(['Cấp ' + r['Ref_level'], ' + '.join(cs) if cs else 'miễn phí'])
+        thu_scroll_cls = []
+        for r in sorted(hang(self.T, 'DivineBeast_ScrollClass'), key=lambda x: int(x['class'])):
+            cs = []
+            for p in r['cost'].split('#'):
+                ps = p.split(':')
+                if len(ps) >= 2 and int(ps[-1]):
+                    cs.append('%s ×%s' % (self.items_name.get(ps[-2], ps[-2]), ps[-1]))
+            thu_scroll_cls.append(['Cấp %s (giới hạn %s)' % (r['class'], r['limit']), ' + '.join(cs)])
+        thu_scroll_cls_o = self.o('Thức tỉnh thần thú', thu_scroll_cls, moi=False) if thu_scroll_cls else None
         for g, ids in self.nhom(r'(\d{3})[01]\d\d', '^kỹ năng thần thú$').items():
             if len(ids) < 6 or int(g) < 114 and g not in bangten:
                 continue
@@ -188,10 +219,20 @@ class Do:
             hd = [(self.sp(b.get('painting')), '')] + [(self.sp(n), c) for n, c in rieng]
             hd += [(self.tex('Totem/Texture/Half/half_' + n[0].replace('shenshou_', ''), 'Totem/Texture/Head/head_' + n[0].replace('shenshou_', '')), 'Thẻ') for n in rieng]
             hd += [(self.tex('Item/ItemIcon/item_icon_' + (b.get('piecesid') or m)), 'Mảnh')]
-            self.them('thu:' + g, g in dung, t, [self.kn('Chủ động', [i for i in ids if i[3] == '1' and i[4] == '0'], CAP6),
-                                                self.kn('Bị động', [i for i in ids if i[3:5] == '11'], SAO05),
-                                                self.o('Chỉ số theo sao', sao.get(b.get('model_id'), []), moi=False), self.the_duyen(D, b.get('model_id'), tenm),
-                                                self.o('Mảnh nâng cấp', self._manh_bac(thu_manh.get(b.get('model_id'))), moi=False)], hd, cancu='bảng thần thú của game')
+            mid_ = b.get('model_id')
+            kn_thu = [self.kn('Chủ động', [i for i in ids if i[3] == '1' and i[4] == '0'], CAP6),
+                      self.kn('Bị động', [i for i in ids if i[3:5] == '11'], SAO05),
+                      self.o('Chỉ số theo sao', sao.get(mid_, []), moi=False), self.the_duyen(D, mid_, tenm),
+                      self.o('Mảnh nâng sao', self._manh_bac(thu_manh.get(mid_)), moi=False)]
+            bac_data = thu_bac.get(mid_)
+            if bac_data:
+                bac_list = [['★' * min(s, 5) + ' %d sao' % s, '%d mảnh' % v] for s, v in sorted(bac_data.items()) if v]
+                kn_thu.append(self.o('Mảnh nâng bậc', bac_list, moi=False))
+            if thu_ref.get(mid_):
+                kn_thu.append(self.o('Cộng hưởng Vô Song', thu_ref[mid_], moi=False))
+            if thu_scroll_cls_o:
+                kn_thu.append(thu_scroll_cls_o)
+            self.them('thu:' + g, g in dung, t, kn_thu, hd, cancu='bảng thần thú của game')
             q = b.get('quality')
             self.xep('thu:' + g, {'6': 8}.get(q, q), int(b.get('model_id') or 0) or int(m or 0) - 200000)
 
@@ -207,11 +248,11 @@ class Do:
         yl_manh = {}
         for r in hang(self.T, 'Wraiths_Wraiths'):
             thuong.setdefault(r['model_id'], []).append([str(int(r['star'] or 0)) + ' sao', ' & '.join(x for x in (self.cs(r['star_up_attr']), chu(r['star_attr_desc'])) if x)])
+            star = int(r['star'] or 0)
             for p in r.get('cost', '').split('#'):
                 ps = p.split(':')
-                if len(ps) == 3 and ps[0] == '52':
-                    yl_manh.setdefault(r['model_id'], {}).setdefault(int(r['star'] or 0), 0)
-                    yl_manh[r['model_id']][int(r['star'] or 0)] += int(ps[2])
+                if len(ps) == 3 and ps[0] == '52' and int(ps[2]):
+                    yl_manh.setdefault(r['model_id'], {})[star + 1] = yl_manh.get(r['model_id'], {}).get(star + 1, 0) + int(ps[2])
         thuc = {}
         for r in hang(self.T, 'Wraiths_WraithsWake'):
             thuc.setdefault(r['model_id'], []).append(r)
@@ -246,7 +287,7 @@ class Do:
         return re.sub(r'^(Linh|Hồn|Thần|Ma|Vô Song)[ \-·]+', '', chu(ten)).strip()
 
     def tuong(self):
-        items_name = {r['id']: chu(r['name']) for r in hang(self.T, 'Item_ItemBase')}
+        items_name = self.items_name
         co = {}
         for r in hang(self.T, 'Hero_HeroBase'):
             co.setdefault(r['model_id'], r)
@@ -275,8 +316,19 @@ class Do:
                 ps = p.split(':')
                 if len(ps) == 3 and int(ps[2]):
                     cs.append('%s ×%s' % (items_name.get(ps[1], ps[1]), ps[2]))
-            nang_sao.append(['%s sao' % rs['id'], ' + '.join(cs)])
+            s = int(rs['id'])
+            sao = '★' * min(s, 10) + ('+%d' % (s - 10) if s > 10 else '')
+            nang_sao.append(['%s %d sao' % (sao, s), ' + '.join(cs)])
         nang_sao_o = self.o('Nâng sao', nang_sao, moi=False) if nang_sao else None
+        # Thức tỉnh tướng (per profession)
+        thuc_tinh = {}
+        for aw in sorted(hang(self.T, 'Hero_HeroAwakening'), key=lambda x: int(x['awakening_level'])):
+            cs = []
+            for p in aw.get('consume', '0').split('#'):
+                ps = p.split(':')
+                if len(ps) >= 2 and int(ps[-1]):
+                    cs.append('%s ×%s' % (items_name.get(ps[-2], ps[-2]), ps[-1]))
+            thuc_tinh.setdefault(aw['profession'], []).append(['Cấp %s' % aw['awakening_level'], ' + '.join(cs) if cs else 'miễn phí'])
         for h, g in G.items():
             r, w = co.get(h, {}), W.get(h, {})
             if '2' not in g or (r.get('isGeneral') != '1' and r.get('show_in_handbook') in ('', '0', None) if r else h < '460000' or not {'3', '4', '5'} <= set(g)):       # bỏ quái
@@ -319,6 +371,9 @@ class Do:
                 k.append(self.kn('Kỹ năng Thần Liên', ids, ['Thần Liên cấp ' + ln[str(n + 1)] if str(n + 1) in ln else 'Bậc %d' % (n + 1) for n in range(len(ids))], True, 'linhky'))
             if nang_sao_o:
                 k.append(nang_sao_o)
+            prof = r.get('profession', '') if r else ''
+            if prof and prof in thuc_tinh:
+                k.append(self.o('Thức tỉnh (%s)' % NGHE.get(prof, prof), thuc_tinh[prof], moi=False))
             pa = self.R.get('tuong:' + h, {}).get('ma') or self._phienam().get(ten, '')
             H, V = [], []
             if r:
@@ -414,7 +469,8 @@ class Do:
             bm.append(['Mở khóa', '%d mảnh' % tich])
         for s in sorted(k for k in m if k != 'mo_khoa'):
             tich += m[s]
-            bm.append(['Lên %d sao' % s, '%d mảnh (tổng: %d)' % (m[s], tich)])
+            sao = '★' * s if s <= 5 else '★×%d' % s
+            bm.append(['%s %d sao' % (sao, s), '%d mảnh (tổng: %d)' % (m[s], tich)])
         return bm
 
     def cac_loai_don(self):
@@ -444,9 +500,16 @@ class Do:
                     cn_manh.setdefault(r['model_id'], {}).setdefault(int(r['star'] or 0), 0)
                     cn_manh[r['model_id']][int(r['star'] or 0)] += int(cost.split(':')[-1])
 
-        # Mảnh nâng cấp: Kỳ Mưu (StratagemGrade cost per star_rating)
-        km_dev_mid = {r['id']: r['model_id'] for r in hang(self.T, 'Stratagem_StratagemDevil')}
+        # Mảnh nâng cấp: Kỳ Mưu (StratagemGrade cost per star_rating + unlock)
+        km_dev = {}
+        for r in hang(self.T, 'Stratagem_StratagemDevil'):
+            km_dev.setdefault(r['id'], r)
+        km_dev_mid = {r['id']: r['model_id'] for r in km_dev.values()}
         km_manh = {}
+        for r in km_dev.values():
+            unlock = r.get('unlock_cost', '0')
+            if unlock and unlock != '0' and ':' in unlock:
+                km_manh.setdefault(r['model_id'], {})['mo_khoa'] = int(unlock.split(':')[-1])
         for r in hang(self.T, 'Stratagem_StratagemGrade'):
             cost = r.get('cost', '')
             if cost and ':' in cost:
@@ -455,16 +518,17 @@ class Do:
                     km_manh.setdefault(mid, {}).setdefault(int(r['star_rating'] or 0), 0)
                     km_manh[mid][int(r['star_rating'] or 0)] += int(cost.split(':')[-1])
 
-        # Mảnh nâng cấp: Báu Vật (Treasure cost + unlock_cost per star)
+        # Mảnh nâng cấp: Báu Vật (cost = từ star N → N+1; unlock = mở khóa)
         bv_manh = {}
         for r in hang(self.T, 'Treasure_Treasure'):
             mid = r['model_id']
             star = int(r['star_rating'] or 0)
-            for c in ('unlock_cost', 'cost'):
-                cost = r.get(c, '0')
-                if cost and cost != '0' and ':' in cost:
-                    bv_manh.setdefault(mid, {}).setdefault(star, 0)
-                    bv_manh[mid][star] += int(cost.split(':')[-1])
+            unlock = r.get('unlock_cost', '0')
+            cost = r.get('cost', '0')
+            if unlock and unlock != '0' and ':' in unlock:
+                bv_manh.setdefault(mid, {})['mo_khoa'] = int(unlock.split(':')[-1])
+            if cost and cost != '0' and ':' in cost:
+                bv_manh.setdefault(mid, {})[star + 1] = int(cost.split(':')[-1])
 
         self.bang_co_hien('cn', r'(9\d{4})\d{3}', 'cẩm nang', 'Mountings_Mountings', 'skill', 'isshow', 'Cẩm nang', SAO05,
                           hinh_cn, 'Cẩm Nang', 8,
@@ -473,15 +537,14 @@ class Do:
                           lambda r: [(self.tex('BaoWu/lihui/Texture/' + r['model']), ''), (self.tex('BaoWu/tujian/Texture/' + r['painting']), 'Thẻ'), (self.tex('Item/ItemIcon/item_icon_' + r['model_id']), 'Mảnh')], 'Báu Vật', 8,
                           lambda r: [self.o('Chỉ số theo sao', sbv.get(r['model_id'], []), moi=False), self.the_duyen(dbv, r['model_id'], tbv),
                                      self.o('Mảnh nâng cấp', self._manh_bac(bv_manh.get(r['model_id'])), moi=False)])
-        # Mảnh nâng cấp: Nhân Hoàng (Emperor cost per star)
+        # Mảnh nâng cấp: Nhân Hoàng (cost = từ star N → N+1)
         nh_manh = {}
         for r in hang(self.T, 'Emperor_Emperor'):
             cost = r.get('cost', '')
             if cost and ':' in cost:
                 mid = r['model_id']
                 star = int(r.get('star', 0) or 0)
-                nh_manh.setdefault(mid, {}).setdefault(star, 0)
-                nh_manh[mid][star] += int(cost.split(':')[-1])
+                nh_manh.setdefault(mid, {})[star + 1] = nh_manh.get(mid, {}).get(star + 1, 0) + int(cost.split(':')[-1])
         self.bang_co_hien('nh', r'(12\d{3})\d{4}', 'nhân hoàng', 'Emperor_Emperor', 'skill_id', 'is_show', 'Kỹ năng', SAO05,
                           lambda r: [(self.tex('Emperor/Texture/emperor_' + r['model_id']), ''), (self.tex('Item/ItemIcon/item_icon_' + r['model_id']), 'Mảnh')], 'Nhân Hoàng', 9,
                           lambda r: [self.the_duyen(dnh, r['model_id'], {}),
