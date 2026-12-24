@@ -61,8 +61,27 @@ class ChienDau:
     # Dữ liệu dùng chung
     # ------------------------------------------------------------------
 
+    LOAI_TEN = {
+        'tuong': 'Tướng', 'cv': 'Chiến Vụ', 'cn': 'Cẩm Nang', 'tb': 'Trang Bị',
+        'thu': 'Thần Thú', 'nt': 'Ngọc Tỷ', 'yl': 'Yêu Linh', 'km': 'Khắc Mệnh',
+        'tn': 'Tính Năng', 'bv': 'Binh Vương', 'tv': 'Tinh Vũ', 'nh': 'Nhân Hoàng',
+        'bc': 'Binh Chủ', 'cm': 'Cẩm Mệnh', 'nc': 'Nhân Chủ', 'quai': 'Quái',
+    }
+
+    def _item_khoa(self):
+        """name → khoa cho tất cả item đã có trang (tướng, thần thú, ngọc tỷ,...)."""
+        if hasattr(self, '_ik_cache'):
+            return self._ik_cache
+        m = {}
+        for khoa, t in self.the.items():
+            ten = t.get('ten', '')
+            if ten:
+                m[ten] = khoa
+        self._ik_cache = m
+        return m
+
     def _hero_khoa(self):
-        """name → khoa cho tướng đã có trang."""
+        """name → khoa cho tướng đã có trang (backward compat)."""
         if hasattr(self, '_hk_cache'):
             return self._hk_cache
         m = {}
@@ -73,161 +92,217 @@ class ChienDau:
         return m
 
     def _effect_sources(self):
-        """Xây {effect_name: set((hero_name, hero_khoa, skill_name, bac_label))} từ mô tả kỹ năng."""
+        """Xây {effect_name: set((item_name, item_khoa, skill_name, bac_label, loai))}
+        từ mô tả kỹ năng của TẤT CẢ items (tướng, thần thú, ngọc tỷ, cẩm nang,...)."""
         if hasattr(self, '_es_cache'):
             return self._es_cache
-        hk = self._hero_khoa()
         src = defaultdict(set)
         equip_src = defaultdict(set)
+        pat = re.compile(r'[【\[]([^】\]]+)[】\]]')
         for khoa, t in self.the.items():
-            if t.get('loai') != 'tuong':
+            ten = t.get('ten', '')
+            loai = t.get('loai', '')
+            if not ten:
                 continue
-            ten = t['ten']
             for sk in t.get('kynang', []):
+                if not isinstance(sk, dict):
+                    continue
                 sk_ten = sk.get('ten', '')
                 for bac in sk.get('bac', []):
-                    bac_label = str(bac[0]) if bac else ''
-                    desc = bac[1] if len(bac) > 1 else ''
-                    for m in re.finditer(r'[【\[]([^】\]]+)[】\]]', desc):
+                    if not isinstance(bac, list) or len(bac) < 2:
+                        continue
+                    bac_label = str(bac[0])
+                    desc = str(bac[1])
+                    for m in pat.finditer(desc):
                         eff = m.group(1).strip()
                         if eff and 2 <= len(eff) <= 20:
-                            src[eff].add((ten, khoa, sk_ten, bac_label))
+                            src[eff].add((ten, khoa, sk_ten, bac_label, loai))
             for skin in t.get('skin', []):
+                if not isinstance(skin, dict):
+                    continue
                 for sk in skin.get('kynang', []):
+                    if not isinstance(sk, dict):
+                        continue
                     sk_ten = sk.get('ten', '')
                     for bac in sk.get('bac', []):
-                        bac_label = str(bac[0]) if bac else ''
-                        desc = bac[1] if len(bac) > 1 else ''
-                        for m in re.finditer(r'[【\[]([^】\]]+)[】\]]', desc):
+                        if not isinstance(bac, list) or len(bac) < 2:
+                            continue
+                        bac_label = str(bac[0])
+                        desc = str(bac[1])
+                        for m in pat.finditer(desc):
                             eff = m.group(1).strip()
                             if eff and 2 <= len(eff) <= 20:
-                                src[eff].add((ten, khoa, sk_ten, bac_label))
+                                src[eff].add((ten, khoa, sk_ten, bac_label, loai))
             for bo in t.get('bo', []):
+                if not isinstance(bo, dict):
+                    continue
                 bo_ten = bo.get('ten', '')
-                bac_str = bo.get('bac', '')
                 for kn in bo.get('kn', []):
-                    kn_label = str(kn[0]) if kn else ''
-                    desc = kn[1] if len(kn) > 1 else ''
-                    for m in re.finditer(r'[【\[]([^】\]]+)[】\]]', desc):
+                    if not isinstance(kn, list) or len(kn) < 2:
+                        continue
+                    kn_label = str(kn[0])
+                    desc = str(kn[1])
+                    for m in pat.finditer(desc):
                         eff = m.group(1).strip()
                         if eff and 2 <= len(eff) <= 20:
-                            equip_src[eff].add((ten, bo_ten or ('Bộ %s' % bac_str), kn_label))
+                            equip_src[eff].add((ten, bo_ten, kn_label, loai))
         self._es_cache = src
         self._equip_src_cache = equip_src
         return src
 
     def _counter_map(self):
-        """Xây {effect → [(hero, skill, counter_type)]} từ mô tả kỹ năng."""
+        """Xây {effect → [thuộc tính đặc biệt]} từ MÔ TẢ CHÍNH CỦA BUFF (Skill_SkillBuf.Desc).
+        Chỉ ghi nhận thuộc tính 'không thể giải trừ/triệt tiêu' — KHÔNG đoán counter từ keyword."""
         if hasattr(self, '_cm_cache'):
             return self._cm_cache
+        SB, by_name = self._buff_data()
         result = defaultdict(list)
-        for khoa, t in self.the.items():
-            if t.get('loai') != 'tuong':
+        for r in SB:
+            n = self._chu(r['Name'])
+            if not n:
                 continue
-            ten = t['ten']
-            for sk in t.get('kynang', []):
-                sk_ten = sk.get('ten', '')
-                for bac in sk.get('bac', []):
-                    desc = bac[1] if len(bac) > 1 else ''
-                    dl = desc.lower()
-                    for kw, label in COUNTER_KW:
-                        if kw in dl:
-                            for m in re.finditer(r'[【\[]([^】\]]+)[】\]]', desc):
-                                eff = m.group(1).strip()
-                                if eff and 2 <= len(eff) <= 20:
-                                    result[eff].append((ten, sk_ten, label))
+            desc = self._chu(r.get('Desc', ''))
+            if not desc:
+                continue
+            dl = desc.lower()
+            if 'không thể giải trừ' in dl or 'không thể hóa giải' in dl:
+                result[n].append(('', '', 'Không thể giải trừ', ''))
+            if 'không thể triệt tiêu' in dl:
+                result[n].append(('', '', 'Không thể triệt tiêu', ''))
+            if 'không thể khắc chế' in dl or 'không thể kháng' in dl:
+                result[n].append(('', '', 'Không thể khắc chế', ''))
         self._cm_cache = result
         return result
 
     def _nguon_text(self, ten, src, equip_src=None):
-        """Nguồn tướng (skill) + trang bị, liệt kê đầy đủ, gom bậc cùng skill.
-        Tên tướng có link {khoa|tên} để web renderer tạo <a>."""
-        parts = []
+        """Nguồn từ tất cả item types, nhóm theo loại, gom bậc cùng skill.
+        Tên item có link {khoa|tên} để web renderer tạo <a>."""
         entries = src.get(ten, set())
-        by_hero = defaultdict(lambda: defaultdict(list))
-        hero_khoa_map = {}
+        eq_entries = equip_src.get(ten, set()) if equip_src else set()
+        if not entries and not eq_entries:
+            return ''
+
+        ik = self._item_khoa()
+        LOAI_ORDER = ['tuong', 'thu', 'yl', 'nt', 'cv', 'bv', 'nh', 'tb', 'cn', 'km', 'cm', 'tv', 'bc', 'tn', 'nc', 'quai', 'khac', '']
+
+        by_loai = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
+        item_khoa_map = {}
         for e in entries:
-            hero_name = e[0]
-            hero_khoa = e[1] if len(e) > 1 else ''
+            item_name = e[0]
+            item_khoa = e[1] if len(e) > 1 else ''
             sk_ten = e[2] if len(e) > 2 else ''
             bac_label = e[3] if len(e) > 3 else ''
-            hero_khoa_map[hero_name] = hero_khoa
+            loai = e[4] if len(e) > 4 else ''
+            item_khoa_map[item_name] = item_khoa
             if sk_ten:
-                by_hero[hero_name][sk_ten].append(bac_label)
+                by_loai[loai][item_name][sk_ten].append(bac_label)
             else:
-                by_hero[hero_name][''].append('')
-        if by_hero:
-            hero_parts = []
-            for h in sorted(by_hero):
+                by_loai[loai][item_name][''].append('')
+
+        def _bac_key(b):
+            m2 = re.search(r'\d+', b)
+            return int(m2.group()) if m2 else 0
+
+        def _format_items(items_dict):
+            parts = []
+            for h in sorted(items_dict):
                 sk_parts = []
-                for sk_name in sorted(by_hero[h]):
+                for sk_name in sorted(items_dict[h]):
                     if not sk_name:
                         continue
-                    bacs = set(b for b in by_hero[h][sk_name] if b)
-                    def _bac_key(b):
-                        import re as _re
-                        m = _re.search(r'\d+', b)
-                        return int(m.group()) if m else 0
-                    bacs = sorted(bacs, key=_bac_key)
+                    bacs = sorted(set(b for b in items_dict[h][sk_name] if b), key=_bac_key)
                     if len(bacs) > 2:
                         sk_parts.append('%s %s~%s' % (sk_name, bacs[0], bacs[-1]))
                     elif bacs:
                         sk_parts.append('%s %s' % (sk_name, '/'.join(bacs)))
                     else:
                         sk_parts.append(sk_name)
-                khoa = hero_khoa_map.get(h, '')
+                khoa = item_khoa_map.get(h, '')
                 h_text = '{%s|%s}' % (khoa, h) if khoa else h
                 if sk_parts:
-                    hero_parts.append('%s (%s)' % (h_text, ', '.join(sk_parts)))
+                    parts.append('%s (%s)' % (h_text, ', '.join(sk_parts)))
                 else:
-                    hero_parts.append(h_text)
-            parts.append(', '.join(hero_parts))
-        if equip_src:
-            eq_entries = equip_src.get(ten, set())
-            if eq_entries:
-                eq_parts = []
-                for e in sorted(eq_entries):
-                    if isinstance(e, tuple):
-                        hero, bo_ten = e[0], e[1]
-                        kn_label = e[2] if len(e) > 2 else ''
-                        h_khoa = hero_khoa_map.get(hero, '')
-                        h_text = '{%s|%s}' % (h_khoa, hero) if h_khoa else hero
-                        if kn_label:
-                            eq_parts.append('%s %s %s' % (h_text, bo_ten, kn_label))
-                        else:
-                            eq_parts.append('%s %s' % (h_text, bo_ten))
+                    parts.append(h_text)
+            return parts
+
+        result_parts = []
+        for loai in LOAI_ORDER:
+            if loai not in by_loai:
+                continue
+            items = _format_items(by_loai[loai])
+            if items:
+                label = self.LOAI_TEN.get(loai, loai)
+                if loai == 'tuong':
+                    result_parts.append(', '.join(items))
+                else:
+                    result_parts.append('%s: %s' % (label, ', '.join(items)))
+        for loai in sorted(by_loai):
+            if loai not in LOAI_ORDER:
+                items = _format_items(by_loai[loai])
+                if items:
+                    result_parts.append(', '.join(items))
+
+        if eq_entries:
+            eq_parts = []
+            for e in sorted(eq_entries):
+                if isinstance(e, tuple):
+                    item_name = e[0]
+                    bo_ten = e[1] if len(e) > 1 else ''
+                    kn_label = e[2] if len(e) > 2 else ''
+                    khoa = item_khoa_map.get(item_name, ik.get(item_name, ''))
+                    h_text = '{%s|%s}' % (khoa, item_name) if khoa else item_name
+                    if kn_label:
+                        eq_parts.append('%s %s %s' % (h_text, bo_ten, kn_label))
                     else:
-                        eq_parts.append(str(e))
-                parts.append('; '.join(eq_parts))
-        return ' · '.join(parts) if parts else ''
+                        eq_parts.append('%s %s' % (h_text, bo_ten))
+                else:
+                    eq_parts.append(str(e))
+            result_parts.append('Bộ: %s' % '; '.join(eq_parts))
+
+        return ' · '.join(result_parts) if result_parts else ''
 
     def _counter_text(self, ten, cm):
-        """Khắc chế: ai/gì giải trừ hoặc counter hiệu ứng này, ghi rõ skill, có link tướng."""
-        entries = cm.get(ten, [])
-        if not entries:
-            return ''
-        hk = self._hero_khoa()
-        counters = set()
-        for hero, sk, label in entries:
-            if label in ('Không thể giải trừ', 'Không thể khắc chế', 'Không thể triệt tiêu'):
-                continue
-            khoa = hk.get(hero, '')
-            h_text = '{%s|%s}' % (khoa, hero) if khoa else hero
-            if sk:
-                counters.add('%s - %s (%s)' % (h_text, sk, label))
-            else:
-                counters.add('%s (%s)' % (h_text, label))
-        if not counters:
-            return ''
-        return ', '.join(sorted(counters))
+        """Không dùng nữa — counter từ keyword matching không đáng tin."""
+        return ''
 
     def _undispellable(self, ten, cm):
         """Hiệu ứng có phải không thể giải trừ không."""
         entries = cm.get(ten, [])
-        for hero, sk, label in entries:
+        for entry in entries:
+            label = entry[2] if len(entry) > 2 else ''
             if label in ('Không thể giải trừ', 'Không thể khắc chế'):
                 return True
         return False
+
+    # ------------------------------------------------------------------
+    # Gom hiệu ứng cùng bản chất (tên khác nhau, mô tả giống nhau)
+    # ------------------------------------------------------------------
+
+    def _buff_aliases(self):
+        """Trả {name: frozenset(all_names_in_group)} cho buff cùng bản chất."""
+        if hasattr(self, '_ba_cache'):
+            return self._ba_cache
+        SB, by_name = self._buff_data()
+        def _norm(d):
+            d = self._chu(d) if d else ''
+            if not d:
+                return ''
+            d = re.sub(r'\d+(\.\d+)?', 'N', d)
+            return re.sub(r'\s+', ' ', d).strip()
+        by_desc = defaultdict(set)
+        for r in SB:
+            n = self._chu(r['Name'])
+            desc = _norm(r.get('Desc', ''))
+            if n and desc:
+                by_desc[desc].add(n)
+        result = {}
+        for desc, names in by_desc.items():
+            if len(names) >= 2:
+                group = frozenset(names)
+                for n in names:
+                    result[n] = group
+        self._ba_cache = result
+        return result
 
     # ------------------------------------------------------------------
     # Buff từ bảng config (vẫn dùng cho thời hạn, icon, nhóm)
@@ -535,26 +610,54 @@ class ChienDau:
         k = []
 
         # --- Tab 1: Khống chế (quan trọng nhất, hiện hết) ---
+        aliases = self._buff_aliases()
         kc_items = []
         kc_set = set()
+        kc_all = []
         for r in SB:
             if r['BuffNature'] != '3':
                 continue
             n = self._chu(r['Name'])
-            if not n or n in kc_set:
-                continue
-            kc_set.add(n)
-            desc = self._chu(r.get('Desc', ''))
-            nguon = self._nguon_text(n, src, equip)
-            counter = self._counter_text(n, cm)
-            undispel = self._undispellable(n, cm)
-            dong = [['Mô tả', desc]] if desc else []
+            if n and n not in kc_set:
+                kc_set.add(n)
+                kc_all.append(n)
+
+        done_groups = set()
+        for n in kc_all:
+            group = aliases.get(n)
+            if group:
+                group_key = group
+                if group_key in done_groups:
+                    continue
+                done_groups.add(group_key)
+                group_names = sorted(group & kc_set)
+            else:
+                group_names = [n]
+
+            r = by_name.get(n)
+            desc = self._chu(r.get('Desc', '')) if r else ''
+
+            all_nguon = set()
+            all_equip = set()
+            for gn in group_names:
+                all_nguon.update(src.get(gn, set()))
+                all_equip.update(equip.get(gn, set()))
+            merged_src = {group_names[0]: all_nguon} if all_nguon else {}
+            merged_eq = {group_names[0]: all_equip} if all_equip else {}
+            nguon = self._nguon_text(group_names[0], merged_src, merged_eq)
+            undispel = any(self._undispellable(gn, cm) for gn in group_names)
+
+            dong = []
+            if len(group_names) > 1:
+                dong.append(['Tên khác', ' / '.join(group_names)])
+            if desc:
+                dong.append(['Mô tả', desc])
             dong.append(['Nguồn', nguon if nguon else 'Nhiều tướng (nội tại)'])
-            if counter:
-                dong.append(['Khắc chế bởi', counter])
             if undispel:
                 dong.append(['Đặc biệt', 'Không thể giải trừ'])
-            kc_items.append(dict(nhan=n, ten=n, dong=dong))
+
+            nhan = ' / '.join(group_names) if len(group_names) > 1 else n
+            kc_items.append(dict(nhan=nhan, ten=nhan, dong=dong))
 
         if kc_items:
             k += self.ph('Khống chế', self.chon('Hiệu ứng khống chế (%d loại)' % len(kc_items), kc_items, 0, False) | {'mo': 1})
@@ -608,12 +711,11 @@ class ChienDau:
                  'Khống chế, tăng ích, bất lợi, khiên — nguồn gây ra và cách khắc chế.')
 
     def _hu_tab(self, k, SB, nat, ten_tab, src, equip, cm, by_name):
-        """Tạo tab hiệu ứng: chỉ hiện quan trọng dưới dạng chooser."""
+        """Tạo tab hiệu ứng: gom cùng bản chất, tách khắc chế riêng."""
         quan_trong = HU_QUAN_TRONG.get(nat, [])
-        hien = set()
+        aliases = self._buff_aliases()
         items = []
 
-        # Lấy danh sách tên duy nhất theo thứ tự
         all_names = []
         seen = set()
         for r in SB:
@@ -624,7 +726,7 @@ class ChienDau:
                 seen.add(n)
                 all_names.append(n)
 
-        # Ưu tiên: hiệu ứng quan trọng + hiệu ứng có nguồn
+        hien = set()
         for n in all_names:
             if quan_trong and n not in quan_trong and n not in src:
                 continue
@@ -633,31 +735,54 @@ class ChienDau:
                 if not nguon:
                     continue
             hien.add(n)
-
-        # Nếu rỗng (do filter quá), hiện hết
         if not hien:
             hien = set(all_names)
 
+        done_groups = set()
         for n in all_names:
             if n not in hien:
                 continue
+            group = aliases.get(n)
+            if group:
+                group_key = group
+                if group_key in done_groups:
+                    continue
+                done_groups.add(group_key)
+                group_names = sorted(group & set(all_names))
+                hien.update(group_names)
+            else:
+                group_names = [n]
+
             r = by_name.get(n)
             desc = self._chu(r.get('Desc', '')) if r else ''
             pt_val = r.get('PersistType', '0') if r else '0'
-            nguon = self._nguon_text(n, src, equip)
-            counter = self._counter_text(n, cm)
-            undispel = self._undispellable(n, cm)
+
+            all_nguon = set()
+            all_equip = set()
+            for gn in group_names:
+                all_nguon.update(src.get(gn, set()))
+                eq = getattr(self, '_equip_src_cache', {})
+                all_equip.update(eq.get(gn, set()))
+            merged_src = {group_names[0]: all_nguon} if all_nguon else {}
+            merged_eq = {group_names[0]: all_equip} if all_equip else {}
+            nguon = self._nguon_text(group_names[0], merged_src, merged_eq)
+
+            undispel = any(self._undispellable(gn, cm) for gn in group_names)
+
             dong = []
+            if len(group_names) > 1:
+                label = ' / '.join(group_names)
+                dong.append(['Tên khác', label])
             if desc:
                 dong.append(['Mô tả', desc])
             dong.append(['Thời hạn', PT.get(pt_val, '—')])
             if nguon:
                 dong.append(['Nguồn', nguon])
-            if counter:
-                dong.append(['Khắc chế bởi', counter])
             if undispel:
                 dong.append(['Đặc biệt', 'Không thể giải trừ'])
-            items.append(dict(nhan=n, ten=n, dong=dong))
+
+            nhan = ' / '.join(group_names) if len(group_names) > 1 else n
+            items.append(dict(nhan=nhan, ten=nhan, dong=dong))
 
         bo_qua = len(all_names) - len(hien)
         note = ' (hiện %d/%d, còn %d hiệu ứng nội bộ)' % (len(hien), len(all_names), bo_qua) if bo_qua > 0 else ''
