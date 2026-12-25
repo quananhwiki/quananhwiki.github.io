@@ -151,8 +151,7 @@ class ChienDau:
         return src
 
     def _counter_map(self):
-        """Xây {effect → [thuộc tính đặc biệt]} từ MÔ TẢ CHÍNH CỦA BUFF (Skill_SkillBuf.Desc).
-        Chỉ ghi nhận thuộc tính 'không thể giải trừ/triệt tiêu' — KHÔNG đoán counter từ keyword."""
+        """Xây {effect → [thuộc tính đặc biệt]} từ MÔ TẢ CHÍNH CỦA BUFF (Skill_SkillBuf.Desc)."""
         if hasattr(self, '_cm_cache'):
             return self._cm_cache
         SB, by_name = self._buff_data()
@@ -172,6 +171,61 @@ class ChienDau:
             if 'không thể khắc chế' in dl or 'không thể kháng' in dl:
                 result[n].append(('', '', 'Không thể khắc chế', ''))
         self._cm_cache = result
+        return result
+
+    def _counter_sources(self):
+        """Xây {effect_name: set((item_name, khoa, skill_name, bac, loai, counter_type))}
+        từ skill descriptions: giải trừ, triệt tiêu, miễn dịch, phá khiên."""
+        if hasattr(self, '_cs_cache'):
+            return self._cs_cache
+        pat = re.compile(r'[【\[]([^】\]]+)[】\]]')
+        result = defaultdict(set)
+        general = defaultdict(set)
+        for khoa, t in self.the.items():
+            ten = t.get('ten', '')
+            loai = t.get('loai', '')
+            if not ten:
+                continue
+            for sk in t.get('kynang', []):
+                if not isinstance(sk, dict):
+                    continue
+                sk_ten = sk.get('ten', '')
+                for bac in sk.get('bac', []):
+                    if not isinstance(bac, list) or len(bac) < 2:
+                        continue
+                    desc = str(bac[1])
+                    dl = desc.lower()
+                    entry = (ten, khoa, sk_ten, str(bac[0]), loai)
+                    effects_in = [m.group(1).strip() for m in pat.finditer(desc)]
+                    if 'giải trừ' in dl:
+                        if 'bất lợi' in dl or 'hiệu ứng xấu' in dl:
+                            general['giải trừ bất lợi'].add(entry)
+                        elif 'khống chế' in dl:
+                            general['giải trừ khống chế'].add(entry)
+                        for eff in effects_in:
+                            if 2 <= len(eff) <= 20:
+                                result[eff].add(entry + ('giải trừ',))
+                    if 'triệt tiêu' in dl:
+                        if 'tăng ích' in dl:
+                            general['triệt tiêu tăng ích'].add(entry)
+                        for eff in effects_in:
+                            if 2 <= len(eff) <= 20:
+                                result[eff].add(entry + ('triệt tiêu',))
+                    if 'miễn dịch' in dl or 'miễn nhiễm' in dl:
+                        if 'khống chế' in dl:
+                            general['miễn dịch khống chế'].add(entry)
+                        if 'bất lợi' in dl:
+                            general['miễn dịch bất lợi'].add(entry)
+                        for eff in effects_in:
+                            if 2 <= len(eff) <= 20:
+                                result[eff].add(entry + ('miễn dịch',))
+                    if 'phá khiên' in dl:
+                        general['phá khiên'].add(entry)
+                        for eff in effects_in:
+                            if 2 <= len(eff) <= 20:
+                                result[eff].add(entry + ('phá khiên',))
+        self._cs_cache = result
+        self._cs_general = general
         return result
 
     def _nguon_text(self, ten, src, equip_src=None):
@@ -265,6 +319,49 @@ class ChienDau:
         """Không dùng nữa — counter từ keyword matching không đáng tin."""
         return ''
 
+    def _khac_che_text(self, ten, nat):
+        """Nguồn khắc chế hiệu ứng: giải trừ / triệt tiêu / miễn dịch / phá khiên."""
+        cs = self._counter_sources()
+        general = getattr(self, '_cs_general', {})
+        entries = cs.get(ten, set())
+        gen_key = ''
+        if nat == '2':
+            gen_key = 'giải trừ bất lợi'
+        elif nat == '3':
+            gen_key = 'giải trừ khống chế'
+        elif nat == '1':
+            gen_key = 'triệt tiêu tăng ích'
+        elif nat == '4':
+            gen_key = 'phá khiên'
+
+        parts = []
+        if entries:
+            seen = set()
+            for e in sorted(entries, key=lambda x: x[0]):
+                item_name, khoa, sk_ten, bac, loai = e[:5]
+                key = (item_name, sk_ten)
+                if key in seen:
+                    continue
+                seen.add(key)
+                h = '{%s|%s}' % (khoa, item_name) if khoa else item_name
+                if sk_ten:
+                    parts.append('%s (%s)' % (h, sk_ten))
+                else:
+                    parts.append(h)
+        if gen_key and general.get(gen_key):
+            gen_items = set()
+            for e in general[gen_key]:
+                item_name, khoa, sk_ten = e[0], e[1], e[2]
+                key = (item_name, sk_ten)
+                if key not in gen_items and not any(item_name == p.split('|')[-1].rstrip('}') for p in parts):
+                    gen_items.add(key)
+                    h = '{%s|%s}' % (khoa, item_name) if khoa else item_name
+                    if sk_ten:
+                        parts.append('%s (%s)' % (h, sk_ten))
+                    else:
+                        parts.append(h)
+        return ', '.join(parts[:15]) if parts else ''
+
     def _undispellable(self, ten, cm):
         """Hiệu ứng có phải không thể giải trừ không."""
         entries = cm.get(ten, [])
@@ -341,34 +438,56 @@ class ChienDau:
                      'Công thức chính xác giữ trên máy chủ; suy từ mô tả kỹ năng.'))
 
         # --- Tab 2: Loại sát thương ---
-        loai = [
-            ['Thường (VL/Phép)', 'Kỹ năng × Công', 'Thủ, Giảm ST, Khiên', 'Tất cả tướng'],
-            ['Cố định (Chuẩn)', '% HP max / % Công', 'Giảm ST Cố Định', self._nguon_text('Tăng Sát Thương', src) or 'Nhiều tướng'],
-            ['Duy trì', 'Theo hiệu ứng (đốt, độc)', 'Giảm ST Duy Trì', self._nguon_text('Thiêu Đốt', src)],
-            ['Gián tiếp', 'Kích Nổ, Lan, Dời ST', 'Giảm ST Gián Tiếp', ''],
-            ['Trị liệu', 'Kỹ năng × Công/HP', '—', self._nguon_text('Hồi Máu', src)],
-        ]
         tri_lieu = self.bien('22')
         note_tl = ''
         if tri_lieu:
             p = tri_lieu.split(':')
             if len(p) >= 2:
-                note_tl = ' Trị liệu: bản thân %g%%, đồng đội %g%%.' % (int(p[0]) / 100, int(p[1]) / 100)
-        k += self.ph('Loại sát thương', self.bang('So sánh loại sát thương',
-                     ['Loại', 'Phụ thuộc', 'Giảm bởi', 'Nguồn'], loai,
-                     'ST cố định = Sát Thương Chuẩn.' + note_tl))
+                note_tl = 'Hiệu quả: bản thân %g%%, đồng đội %g%%.' % (int(p[0]) / 100, int(p[1]) / 100)
+        loai_items = []
+        loai_data = [
+            ('Thường (VL/Phép)', 'Sát thương dựa trên hệ số kỹ năng × Công. Chia Vật Lý và Pháp Thuật tùy kỹ năng.', 'Thủ, Giảm ST (%), Khiên', '', ''),
+            ('Bạo kích', 'Khi bạo kích, ST thường × (1 + Bạo Thương). Bạo kích = Bạo Kích − Kháng Bạo.', '', 'Tăng Sát Thương', ''),
+            ('Cố định (Chuẩn)', 'Tính theo % HP max hoặc % Công. Không bị ảnh hưởng bởi Thủ hay Xuyên Giáp.', 'Giảm ST Cố Định (trần riêng)', '', ''),
+            ('Duy trì', 'Sát thương theo hiệu ứng mỗi lượt: Thiêu Đốt, Trúng Độc, Chảy Máu, Xuất Huyết.', 'Giảm ST Duy Trì', 'Thiêu Đốt', ''),
+            ('Gián tiếp', 'Kích Nổ (gom và nổ), Lan Truyền (sang mục tiêu khác), Dời ST (chuyển ST).', 'Giảm ST Gián Tiếp', '', ''),
+            ('Trị liệu', 'Hồi máu dựa trên Công hoặc HP. Bị giảm bởi Giảm Trị Liệu.', 'Giảm Trị Liệu', 'Hồi Máu', note_tl),
+        ]
+        for ten_l, mo_ta, giam, nguon_key, extra in loai_data:
+            dong = [['Mô tả', mo_ta]]
+            if giam:
+                dong.append(['Giảm bởi', giam])
+            ng = self._nguon_text(nguon_key, src, equip) if nguon_key else ''
+            if ng:
+                dong.append(['Nguồn gây', ng])
+            if extra:
+                dong.append(['Ghi chú', extra])
+            loai_items.append(dict(nhan=ten_l, ten=ten_l, dong=dong))
+        k += self.ph('Loại sát thương', self.chon('Các loại sát thương', loai_items, 0, False) | {'mo': 1})
 
         # --- Tab 3: Phòng thủ ---
-        chan = [
-            ['Thủ', 'Giảm ST thường. Bị Xuyên Giáp vô hiệu.', self._nguon_text('Tăng Phòng Thủ', src)],
-            ['Giảm ST (%)', 'Trần 60%/nghề. Nhánh: VL, Phép, Cuối, Cố Định,...', ''],
-            ['Khiên', 'Hấp thụ ST thay HP.', self._nguon_text('Khiên', src)],
-            ['Khiên Vô Địch', 'Miễn toàn bộ ST.', self._nguon_text('Khiên Vô Địch', src)],
-            ['Ngự Giáp', 'Giảm thêm theo % HP max.', self._nguon_text('Ngự Giáp', src)],
-            ['Miễn dịch', 'Miễn 1 lần ST (loại riêng).', self._nguon_text('Miễn Dịch', src)],
-            ['Phản Đòn', 'Trả ST khi bị đánh.', self._nguon_text('Phản Đòn', src)],
+        pt_items = []
+        pt_data = [
+            ('Thủ', 'Giảm sát thương thường dựa trên chỉ số Thủ. Bị Xuyên Giáp (% hoặc tuyệt đối) vô hiệu hóa.', 'Tăng Phòng Thủ', 'Phá Giáp'),
+            ('Giảm ST', 'Giảm phần trăm sát thương chịu. Trần 60% mỗi nghề. Chia nhánh: Vật Lý, Phép Thuật, Nộ, Cuối, Cố Định, Duy Trì, Gián Tiếp.', '', ''),
+            ('Khiên', 'Tạo lá chắn hấp thụ sát thương thay máu. Hết lượng khiên thì vỡ.', 'Khiên', 'Phá Khiên'),
+            ('Khiên Vô Địch', 'Miễn toàn bộ sát thương trong thời hạn. Không bị xuyên qua bởi ST cố định.', 'Khiên Vô Địch', 'Phá Khiên'),
+            ('Ngự Giáp', 'Giảm thêm sát thương theo phần trăm HP tối đa. Tính sau khiên.', 'Ngự Giáp', ''),
+            ('Miễn Dịch', 'Miễn 1 lần sát thương hoặc hiệu ứng (tùy loại). Hết lượt thì mất.', 'Miễn Dịch', ''),
+            ('Phản Đòn', 'Trả lại một phần sát thương khi bị đánh thường/kỹ năng.', 'Phản Đòn', ''),
+            ('Chia Sẻ ST', 'Chuyển phần sát thương chịu sang đồng đội được chỉ định.', 'Chia Sẻ Sát Thương', ''),
+            ('Đỡ Công', 'Nhận sát thương thay đồng đội.', 'Đỡ Công', ''),
         ]
-        k += self.ph('Phòng thủ', self.bang('Cơ chế phòng thủ', ['Cơ chế', 'Tác dụng', 'Nguồn'], chan))
+        for ten_pt, mo_ta, nguon_key, khac_key in pt_data:
+            dong = [['Mô tả', mo_ta]]
+            ng = self._nguon_text(nguon_key, src, equip) if nguon_key else ''
+            if ng:
+                dong.append(['Nguồn gây', ng])
+            kh = self._nguon_text(khac_key, src, equip) if khac_key else ''
+            if kh:
+                dong.append(['Khắc chế bởi', kh])
+            pt_items.append(dict(nhan=ten_pt, ten=ten_pt, dong=dong))
+        k += self.ph('Phòng thủ', self.chon('Cơ chế phòng thủ', pt_items, 0, False) | {'mo': 1})
 
         # --- Tab 4: Khắc chế phe ---
         kc = self.bien('600001')
@@ -636,6 +755,7 @@ class ChienDau:
 
             r = by_name.get(n)
             desc = self._chu(r.get('Desc', '')) if r else ''
+            pt_val = r.get('PersistType', '0') if r else '0'
 
             all_nguon = set()
             all_equip = set()
@@ -647,17 +767,33 @@ class ChienDau:
             nguon = self._nguon_text(group_names[0], merged_src, merged_eq)
             undispel = any(self._undispellable(gn, cm) for gn in group_names)
 
+            khac_che_parts = []
+            for gn in group_names:
+                kc_text = self._khac_che_text(gn, '3')
+                if kc_text:
+                    khac_che_parts.append(kc_text)
+            khac_che = khac_che_parts[0] if khac_che_parts else ''
+
+            ic = r.get('AssetName', '') if r else ''
+            anh = self.tex('Item/buffIcon/' + ic) if ic and ic != '0' else None
+
             dong = []
             if len(group_names) > 1:
                 dong.append(['Tên khác', ' / '.join(group_names)])
             if desc:
                 dong.append(['Mô tả', desc])
-            dong.append(['Nguồn', nguon if nguon else 'Nhiều tướng (nội tại)'])
+            dong.append(['Thời hạn', PT.get(pt_val, '—')])
+            dong.append(['Nguồn gây', nguon if nguon else 'Nhiều tướng (nội tại)'])
+            if khac_che:
+                dong.append(['Khắc chế bởi', khac_che])
             if undispel:
                 dong.append(['Đặc biệt', 'Không thể giải trừ'])
 
             nhan = ' / '.join(group_names) if len(group_names) > 1 else n
-            kc_items.append(dict(nhan=nhan, ten=nhan, dong=dong))
+            item = dict(nhan=nhan, ten=nhan, dong=dong)
+            if anh:
+                item['anh'] = anh
+            kc_items.append(item)
 
         if kc_items:
             k += self.ph('Khống chế', self.chon('Hiệu ứng khống chế (%d loại)' % len(kc_items), kc_items, 0, False) | {'mo': 1})
@@ -769,6 +905,16 @@ class ChienDau:
 
             undispel = any(self._undispellable(gn, cm) for gn in group_names)
 
+            khac_che_parts = []
+            for gn in group_names:
+                kc = self._khac_che_text(gn, nat)
+                if kc:
+                    khac_che_parts.append(kc)
+            khac_che = khac_che_parts[0] if khac_che_parts else ''
+
+            ic = r.get('AssetName', '') if r else ''
+            anh = self.tex('Item/buffIcon/' + ic) if ic and ic != '0' else None
+
             dong = []
             if len(group_names) > 1:
                 label = ' / '.join(group_names)
@@ -777,12 +923,17 @@ class ChienDau:
                 dong.append(['Mô tả', desc])
             dong.append(['Thời hạn', PT.get(pt_val, '—')])
             if nguon:
-                dong.append(['Nguồn', nguon])
+                dong.append(['Nguồn gây', nguon])
+            if khac_che:
+                dong.append(['Khắc chế bởi', khac_che])
             if undispel:
                 dong.append(['Đặc biệt', 'Không thể giải trừ'])
 
             nhan = ' / '.join(group_names) if len(group_names) > 1 else n
-            items.append(dict(nhan=nhan, ten=nhan, dong=dong))
+            item = dict(nhan=nhan, ten=nhan, dong=dong)
+            if anh:
+                item['anh'] = anh
+            items.append(item)
 
         bo_qua = len(all_names) - len(hien)
         note = ' (hiện %d/%d, còn %d hiệu ứng nội bộ)' % (len(hien), len(all_names), bo_qua) if bo_qua > 0 else ''
