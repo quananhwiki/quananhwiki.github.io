@@ -469,12 +469,43 @@ class TinhNang:
         can = lambda s: ', '.join('%s Cẩm Nang %s' % (SO(x.split('_')[1]), PQ.get(x.split('_')[0], x.split('_')[0])) for x in (s or '').split('#') if '_' in x)
         k = self.ph('Kho Cẩm Nang', self.bang('Tăng tiến theo giai đoạn', ['Giai đoạn', 'Chỉ số tới giai đoạn đó', 'Cần cho giai đoạn này', 'Tổng đã cần'], [['Giai đoạn ' + r['stage'], self.ctn(r['attrTotal']), can(S[i - 1]['need']), can(r['needTotal'])] for i, r in enumerate(S) if r['stage'] != '0'], 'Cộng cho toàn đội.'))
         dong, tich = [], []
-        for r in L:                                                          # bảng này ghi phần cộng thêm của từng mốc, game cộng dồn
+        for r in L:
             tich.append((r['attr'], 1))
             dong.append(['Tổng cấp ' + SO(r['level']), self.ctn(r['attr']), self.ctn(self.cong(tich))])
         k += self.ph('Tổng cấp', self.bang('Thưởng tổng cấp Cẩm Nang', ['Mốc', 'Mốc này thêm', 'Cộng dồn'], dong, 'Cộng cho toàn đội.'))
+        # Ô cẩm nang (HeroicBookLevel): 11 ô, mỗi ô 600 cấp
+        HB = hang(self.T, 'HeroicBookLevel_HeroicBook')
+        by_rank = {}
+        for r in HB:
+            by_rank.setdefault(int(r['rank']), []).append(r)
+        o_items = []
+        for rank in sorted(by_rank):
+            rows = sorted(by_rank[rank], key=lambda x: int(x['level']))
+            valid = [r for r in rows if r['attr'] and not all(v == '0' for v in r['attr'].replace('#', ':').split(':')[1::2])]
+            max_lv = max(int(r['level']) for r in rows)
+            cost_sample = rows[1]['cost'] if len(rows) > 1 else rows[0]['cost']
+            loai = 'Vô Song' if rows[0].get('type') == '1' else 'Thường'
+            o_items.append(dict(nhan='Ô %d' % (rank + 1), ten='Ô %d (%s)' % (rank + 1, loai), dong=[
+                ['Cấp tối đa', str(max_lv)],
+                ['Loại', loai],
+                ['Chỉ số cấp %d' % max_lv, self.cs(valid[-1]['attr']) if valid else ''],
+                ['Chi phí mỗi cấp (mẫu)', self.ghi_mon(self.mon(cost_sample))]]))
+        k += self.ph('Ô cẩm nang', self.chon('11 ô cẩm nang', o_items, 0, False))
+        # Mở thêm cấp theo sao cẩm nang
+        LM = hang(self.T, 'HeroicBookLevel_LevelMax')
+        lm_dong = [['%s sao' % r['star'], '+%s cấp' % r['add_level']] for r in LM if r['add_level'] not in ('', '0')]
+        if lm_dong:
+            k += self.ph('Mở cấp theo sao', self.o('Thêm cấp tối đa khi nâng sao cẩm nang', lm_dong, moi=False))
+        # Chức năng mở khóa
+        try:
+            MM = sorted(hang(self.T, 'Manual_Manual'), key=lambda r: int(r['rank']))
+            mm_dong = [['Rank %s' % r['rank'], r['name']] for r in MM]
+            if mm_dong:
+                k += self.ph('Mở khóa', self.bang('Chức năng mở khóa theo rank', ['Rank', 'Chức năng'], mm_dong, 'Rank lên khi tổng sức mạnh đạt mốc nhất định.'))
+        except Exception:
+            pass
         k.append(self.huong_dan('132'))
-        self._tn('khocamnang', 'Cẩm Nang Khố', 'Bộ sưu tầm', 2, k, [(self.kh('Item/quality/HeroTipsQuality/jinnang_wushuang'), '')], '%s giai đoạn và %d mốc tổng cấp' % (S[-1]['stage'], len(L)))
+        self._tn('khocamnang', 'Cẩm Nang Khố', 'Bộ sưu tầm', 2, k, [(self.kh('Item/quality/HeroTipsQuality/jinnang_wushuang'), '')], '%s giai đoạn, %d mốc tổng cấp, 11 ô' % (S[-1]['stage'], len(L)))
 
     def tn_cau_ca(self):
         NG = {r['id']: self._chu(r['name']) for r in hang(self.T, 'FishingSecret_FishingGround')}
