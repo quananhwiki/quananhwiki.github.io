@@ -26,7 +26,7 @@ MENU = [
     ('vt', 'Võ Tướng', [('tuong', 'Võ Tướng', ['tuong']), ('boiduong', 'Bồi Dưỡng', ['tn:captuong', 'tn:thanbinh']), ('thanlien', 'Thần Liên', ['tn:thanlien']),
                         ('trangbi', 'Trang Bị', ['tb/Trang Bị', 'tb/Hổ Phù', 'tb/Tướng Ấn', 'bv']), ('camnang', 'Cẩm Nang', ['tn:khocamnang', 'cn']), ('trangsuc', 'Trang Sức', ['tb/Binh Pháp', 'tb/Bảo Thạch']),
                         ('tangpham', 'Tàng Phẩm', ['cv']), ('xeptran', 'Xếp Trận', ['tn:tranhinh'])]),
-    ('tc', 'Tính Năng', [('nhanvat', 'Nhân Vật Chính', ['nc:tinhchau', 'tn:quanchuc', 'nc']), ('sonhai', 'Sơn Hải Linh Quyển', ['thu']), ('linhtrach', 'Linh Trạch', ['yl', 'tb/Linh Khí']),
+    ('tc', 'Tính Năng', [('nhanvat', 'Nhân Vật Chính', ['nc:tinhchau', 'tn:quanchuc', 'nc']), ('sonhai', 'Sơn Hải Linh Quyển', ['tn:sonhaikinh', 'thu']), ('linhtrach', 'Linh Trạch', ['yl', 'tb/Linh Khí']),
                            ('thanvo', 'Thần Võ', ['tn:thanvo', 'tv']), ('tinhdo', 'Tinh Đồ', ['tn:tinhdo']), ('ngocty', 'Ngọc Tỷ', ['tn:ngocty', 'tn:phulinh', 'tn:minhvan', 'tn:dinh', 'tn:dongan', 'nt']),
                            ('tangthucac', 'Tàng Thư Các', ['tn:giasach', 'km']), ('nhanhoang', 'Nhân Hoàng', ['nh', 'tb/Danh Khí']), ('quandoan', 'Quân Đoàn', ['tn:quandoan']), ('aocanh', 'Ảo Cảnh', ['tn:cauca']),
                            ('phonghoadai', 'Phong Hỏa Đài', ['tn:cuuchau'])]),
@@ -253,9 +253,7 @@ class Do(ChienDau, TinhNang, SuKienMixin):
         for r in hang(self.T, 'DivineBeast_BeastRef'):                                  # Luyện Hóa: dòng cấp N là chi phí để lên cấp N
             if r['Beast_id'] in thu_bb:
                 thu_ref.setdefault(thu_bb[r['Beast_id']]['model_id'], []).append((int(r['Ref_level']), self.mon(r['cost'])))
-        # Sơn Hải Kinh dùng chung cho mọi thần thú: dòng N là chi phí để lên N+1
-        shk = [self.o('Chi phí thăng bậc Sơn Hải Kinh (dùng chung cho mọi thú)', [['Bậc %d' % (int(r['class']) + 1), self.ghi_mon(self.mon(r['cost'])) + ' · cần Sơn Hải Kinh cấp %s' % r['limit']] for r in sorted(hang(self.T, 'DivineBeast_ScrollClass'), key=lambda x: int(x['class'])) if self.mon(r['cost'])], moi=False),
-               self.o('Chi phí nâng cấp Sơn Hải Kinh (dùng chung cho mọi thú)', self.gon([(int(r['level']) + 1, self.mon(r['cost'])) for r in hang(self.T, 'DivineBeast_ScrollLevel') if int(r['level']) < 500], 50), moi=False)]
+        # Sơn Hải Kinh tách ra trang riêng tn:sonhaikinh
         for g, ids in self.nhom(r'(\d{3})[01]\d\d', '^kỹ năng thần thú$').items():
             if len(ids) < 6 or int(g) < 114 and g not in bangten:
                 continue
@@ -284,7 +282,6 @@ class Do(ChienDau, TinhNang, SuKienMixin):
                 if x:
                     x['ghichu'] = 'Mở khi kỹ năng Vô Song đạt cấp tối đa.'
                 kn_thu.append(x)
-            kn_thu += shk
             self.them('thu:' + g, g in dung, t, kn_thu, hd, cancu='bảng thần thú của game')
             q = b.get('quality')
             self.xep('thu:' + g, {'6': 8}.get(q, q), int(b.get('model_id') or 0) or int(m or 0) - 200000)
@@ -1030,9 +1027,22 @@ class Do(ChienDau, TinhNang, SuKienMixin):
         chinh = [r['id'] for r in TP if r['customizetype'] == '1']
         co_kn = lambda g: [dict(nhan=chu(x['skillName']).split(' - ')[0], ten='%s (%s)' % (chu(x['skillName']).split(' - ')[0], bac_[g]), anh=self.tex('Item/tigerSkill/tiger_icon_' + x['skillIcon']), pc={'4': 4, '5': 5}.get(g, int(g)),
                                 dong=[['Hiệu quả', chu(self.sk[x['skill_id']]['Desc'])]]) for x in sorted(S[g], key=lambda x: int(x['notes'])) if x['skill_id'] in self.sk]
+        # Map quality → attributeGroup/skillGroup từ HP thường (cho HP sự kiện thiếu data)
+        _fb_attr = {}
+        _fb_skill = {}
+        for _r in TP:
+            if _r['customizetype'] == '1' and _r['star'] in ('', '0'):
+                q = _r['quality']
+                if q not in _fb_attr and _r['attributeGroup'] and _r['attributeGroup'] != '0':
+                    _fb_attr[q] = _r['attributeGroup']
+                if q not in _fb_skill and _r['skillGroup'] and _r['skillGroup'] != '0':
+                    _fb_skill[q] = _r['skillGroup']
         for i, r in enumerate(TP):
             k = []
-            G = (r['attributeGroup'] or '').split('_')[0].split(':')
+            ag = r['attributeGroup']
+            if (not ag or ag == '0') and r['customizetype'] == '2':
+                ag = _fb_attr.get(r['quality'], '')
+            G = (ag or '').split('_')[0].split(':')
             if G[0] in nhom:
                 dong = {}
                 for j, g in enumerate(G):
@@ -1045,14 +1055,17 @@ class Do(ChienDau, TinhNang, SuKienMixin):
                 k.append(self.o('Thuộc tính có thể ra', [['', ' & '.join(x for x in re.split(r'<br/?>', re.sub('[、√] ?', ', ', r['attributeDesc'])) if x)]]))
             self.ph('Thuộc tính', *k)
             n0 = len(k)
-            if r['skillGroup'] and r['skillGroup'] != '0':
-                P = [x.split('_') for x in r['skillGroup'].split('#')]
+            sg = r['skillGroup']
+            if (not sg or sg == '0') and r['customizetype'] == '2':
+                sg = _fb_skill.get(r['quality'], '')
+            if sg and sg != '0':
+                P = [x.split('_') for x in sg.split('#')]
                 tong = sum(int(x[1]) for x in P)
                 k.append(self.bang('Kỹ năng có thể ra', ['Kỹ năng', 'Tỷ lệ'], [[' + '.join(bac_[g] for g in a.split(':')), self.phan(int(w), tong)] for a, w in P]))
             elif r['skillDesc']:
                 k.append(self.o('Kỹ năng', [['', ' & '.join(x for x in re.split(r'<br/?>', r['skillDesc']) if x)]]))
             self.ph('Kỹ năng', *k[n0:])
-            cap = sorted({g for x in (r['skillGroup'] or '').split('#') for g in x.split('_')[0].split(':') if g in bac_} or {g for g, n in bac_.items() if n.lower() in r['skillDesc'].lower()})
+            cap = sorted({g for x in (sg or '').split('#') for g in x.split('_')[0].split(':') if g in bac_} or {g for g, n in bac_.items() if n.lower() in r['skillDesc'].lower()})
             for g in cap:
                 k += self.ph('Kỹ năng', self.chon('Kỹ năng ' + bac_[g], co_kn(g), 0, False), nhom=bac_[g])
             c = []

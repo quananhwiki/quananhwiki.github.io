@@ -8,7 +8,7 @@ import re
 
 from kho import hang
 
-NHOM_TN = ['Hồn Tướng', 'Ngọc Tỷ', 'Võ tướng', 'Toàn đội', 'Bộ sưu tầm', 'Quân đoàn và Cửu Châu']
+NHOM_TN = ['Hồn Tướng', 'Ngọc Tỷ', 'Võ tướng', 'Toàn đội', 'Bộ sưu tầm', 'Quân đoàn và Cửu Châu', 'Sơn Hải Linh Quyển']
 PHE_DT = {'1': 'Ngụy', '2': 'Thục', '3': 'Ngô', '4': 'Thần', '5': 'Ma', '6': 'Linh', '7': 'Hồn'}
 NGHE_ = {'1': 'Hổ Vệ', '2': 'Tiên Phong', '3': 'Mưu Sĩ', '4': 'Phương Sĩ'}
 NGHE_MA = {'2': '1', '3': '2', '4': '3', '5': '4'}
@@ -85,7 +85,7 @@ class TinhNang:
             self.items_name.setdefault(r['id'], self._chu(r['name']))
         for f in (self.tn_tinh_do, self.tn_than_lien, self.tn_minh_van, self.tn_ngoc_ty, self.tn_phu_linh, self.tn_dinh, self.tn_dong_an, self.tn_cap_tuong, self.tn_hao_kiet, self.tn_than_binh,
                   self.tn_than_binh_thu, self.tn_than_vo, self.tn_tran_hinh, self.tn_than_thu, self.tn_hoa_chung, self.tn_quan_chuc, self.tn_dinh_phu, self.tn_gia_sach, self.tn_tang_pham,
-                  self.tn_cam_nang, self.tn_cau_ca, self.tn_quan_doan, self.tn_cuu_chau, self.tn_bau_vat):
+                  self.tn_cam_nang, self.tn_cau_ca, self.tn_quan_doan, self.tn_cuu_chau, self.tn_bau_vat, self.tn_son_hai_kinh):
             try:
                 f()
             except (KeyError, IndexError, ValueError, StopIteration) as e:        # game đổi một bảng thì chỉ mất trang đó, không hỏng cả wiki
@@ -544,3 +544,39 @@ class TinhNang:
             if t:
                 L = sorted(L, key=lambda r: int(r['quality']))
                 t['kynang'] += [q for q in (self.bang('Chỉ số cường hóa', ['Cấp', 'Chỉ số'], self.moc(L, lambda r: [self.ctn(r['qualifications'])], 10, cap='quality'), 'Chỉ số là tổng tới cấp đó.'), self.phi('Chi phí cường hóa', L, 'upcost', 0, 10, cap='quality')) if q]
+
+    def tn_son_hai_kinh(self):
+        SC = sorted(hang(self.T, 'DivineBeast_ScrollClass'), key=lambda x: int(x['class']))
+        SL = sorted(hang(self.T, 'DivineBeast_ScrollLevel'), key=lambda x: int(x['level']))
+        TR = sorted(hang(self.T, 'DivineBeast_BeastTrammel'), key=lambda x: (int(x['type']), int(x['level'])))
+        k = []
+        # Tab 1: Thăng bậc
+        bac_rows = []
+        for r in SC:
+            b = int(r['class']) + 1
+            if not self.mon(r['cost']):
+                continue
+            bac_rows.append(dict(nhan='Bậc %d' % b, ten='Bậc %d' % b, dong=[
+                ['Chi phí', self.ghi_mon(self.mon(r['cost']))],
+                ['Yêu cầu SHK cấp', r['limit']],
+                ['Thuộc tính', self.cs(r['attr'])],
+                ['Số thần thú mang', r.get('number', '')]]))
+        k += self.ph('Thăng bậc', self.chon('Thăng bậc Sơn Hải Kinh', bac_rows, 0, False))
+        # Tab 2: Chi phí nâng cấp
+        k += self.ph('Nâng cấp', self.o('Chi phí nâng cấp Sơn Hải Kinh', self.gon([(int(r['level']) + 1, self.mon(r['cost'])) for r in SL if int(r['level']) < 500], 50), moi=False))
+        # Tab 3: Thuộc tính theo cấp
+        cap_rows = [[r['level'], self.cs(r['type'])] for r in SL if r['type'] and r['type'] != '0']
+        if cap_rows:
+            k += self.ph('Chỉ số', self.bang('Chỉ số theo cấp', ['Cấp', 'Thuộc tính'], [[c, v] for c, v in cap_rows[::20]] + [cap_rows[-1]], 'Hiện mỗi 20 cấp. Chỉ số là tổng tích lũy.'))
+        # Tab 4: Hiệu quả ràng buộc
+        nhom_rb = {}
+        for r in TR:
+            nhom_rb.setdefault(r['name'], []).append(r)
+        rb_items = []
+        for name, rows in nhom_rb.items():
+            rb_items.append(dict(nhan=name, ten=name, dong=[['Cấp %s' % r['level'], self.cs(r['attr'])] for r in rows]))
+        if rb_items:
+            k += self.ph('Ràng buộc', self.chon('Hiệu quả ràng buộc', rb_items, 0, False))
+        self._tn('sonhaikinh', 'Sơn Hải Kinh', 'Sơn Hải Linh Quyển', 0, k,
+                 [(self.tex('Totem/Texture/scrollbg'), '')], 'Hệ thống chung của thần thú',
+                 dd='Chi phí thăng bậc, nâng cấp, thuộc tính và ràng buộc của Sơn Hải Kinh.')
