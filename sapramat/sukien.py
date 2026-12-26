@@ -1,25 +1,68 @@
 # -*- coding: utf-8 -*-
-"""Mục Sự Kiện: liệt kê tất cả sự kiện cố định, hạn giờ, lặp lại."""
+"""Mục Sự Kiện: màn hình sự kiện dựng lại như trong game, chạy bằng bảng quay, nhiệm vụ, gói và luật gốc của game.
+
+Chữ hiện trên trang chỉ lấy từ bảng của game. Điều game không lưu (đợt nào đang mở, ruột gói của sự kiện do máy chủ gửi) thì ghi là không có, không đoán.
+"""
+import re
 from collections import defaultdict
 from kho import hang
+
+A, L_ = 'Activity:', 'ActivityLocal:'
+BN = '/Texture/MainCityBanner/huodong_'
+# nền toàn màn hình theo số mẫu của sự kiện cố định
+NENSK = {'1': L_ + 'NewServerRank/_ResStatic/Texture/chongci_jiqing_bg', '2': L_ + 'NewServerRank/_ResStatic/Texture/xinfuchongci_bj', '3': L_ + 'WishRecruit/_ResStatic/Texture/luanshiyj_bg',
+         '4': A + 'LuckyTreasureHunt/_ResStatic/Texture/xingyunduoba_bj', '5': L_ + 'NewServerTotem/_ResStatic/Texture/shenshouzh_bg', '6': A + 'TreasureSecretRealm/Texture/zangbaomijing_zbj',
+         '7': L_ + 'QunYingXianLi/_ResStatic/Texture/qunyingjiyu_bg', '16': A + 'WuSheng_ZhuGeLiang/_ResStatic/Texture/shenzhuge_bg', '18': L_ + 'QunYingXianLi/_ResStatic/Texture/qunyingjiyu_bg',
+         '19': A + 'ActivityYaoLing/_ResStatic/Texture/ljxs_bg', '20': L_ + 'QunYingXianLi/_ResStatic/Texture/qunyingxianli_bg', '21': L_ + 'NewServerRankNew/_ResStatic/Texture/baizhu_bg',
+         '22': A + 'QimenTrial/_ResStatic/Texture/qimen_tiaozhanbg', '24': A + 'ActivityJadeSeal/_ResStatic/Texture/lingtai_bj (1)', '25': A + 'ActivityJadeSeal_ShenGong/_ResStatic/Texture/shengong_bg',
+         '57': A + 'ChargeLottery/_ResStatic/Texture/zxmz_bg'}
+NENTEN = {'Quần Anh Tụ Hội': L_ + 'WishRecruit/_ResStatic/Texture/qunyingyunji_bg', 'Cẩm Nang Diệu Kế': A + 'WiseCounsel/_ResStatic/Texture/mjjn_bj', 'Gói Cẩm Nang Trợ Lực': A + 'WiseCounsel/_ResStatic/Texture/mjjn_bj'}
+# hoạt động không ghi mã luật: nối với nhóm luật nói đúng hoạt động đó
+LUAT_TEN = {**dict.fromkeys(('Đột Phá Thần Binh', 'Nghiên Cứu Cẩm Nang', 'Tinh Luyện Bảo Thạch', 'Võ Tướng Tập Kết'), '134'), 'Kim Ngọc Mãn Đường': '133', 'Bảo Rương Nhiệt Huyết': '139', 'Gói Trợ Lực': '140',
+            'Cẩm Nang Diệu Kế': '145', 'Danh Tướng Tập Kết': '143', 'Thần Thú Giáng Lâm': '144', 'Bi Cơ Xảo': '174', 'Khiêu Chiến Cơ Xảo': '177', 'Mật Lệnh Cơ Xảo': '176'}
+NENCHUNG = L_ + 'GashaponMachine/_ResStatic/Texture/BJ'
+# sự kiện do máy chủ gửi: (tên, nút, nền, loại gói trong bảng nạp, hoạt động cùng loại có bảng quay thật, nhóm luật gần nhất, mẫu tên đợt hoặc tên vé, mã bảng xếp hạng)
+MAYCHU = [
+    ('Triệu Hồi Yêu Linh', '1005_1', A + 'ActivityYaoLing/_ResStatic/Texture/shenshoujianglin_bj', '10032 10011', '1100002', '158 159 160 161 173',
+     'Bỉ Ngạn|Nại Hà|Linh Ảnh|Xích Vũ Viêm|Linh Trạch|Linh Đồng|Kim Linh|Thâm Lam|Điệp Dẫn|Linh Thử|Hoàng Thiên Hạ|Mị Cốt|Đào Yêu|Huyền Mị|Mặc Vận|Thụy Mã|Yêu Linh|Kết Duyên Long|@yl', '84'),
+    ('Bí Bảo Cẩm Nang', '1002_3', A + 'LTH_JNMB/_ResStatic/Texture/jnmb_bg', '10030 10003', '407001', '145', 'Thưởng Cẩm Nang|Rương Cẩm Nang|Cẩm Nang Bí Bảo|Bí Bảo Cẩm Nang', '80'),
+    ('Triệu Hồi Thần Thú', '1000_1', A + 'TotemNew/_ResStatic/Texture/bifangzhaohuan_bg', '10031 10002 10005', '271001', '261', '@thu|#Vé (?:Triệu|Chiêu|Huyền)|#^Linh Thạch(?! Hoán| Tàng)|Thần Thú|Thụy Lân', '83'),
+    ('Võ Tướng Mới', '1013_1', A + 'EidolonHero/_ResStatic/Texture/cc_beijing', '10025 10026 10024 10006 10007', '410005', '241 242 243 244 245', '@tuong|Võ Tướng mới|Đông Lạnh|Triệu Hồi (?:Mục Thần|Độc Quyền)|Độn Thế|Chế Hành|Nhân Đức|Long Tương|Quát Vang|Ngọa Long Xuất|Nam Man Liệt|Sóc Nguyệt Ngân|Diệu Võ|Ngụy Võ|Lan Tâm|Kỵ Binh Bạch Mã|Huyền Môn|Triệu Hồi Võ Tướng', '75'),
+    ('Bí Bảo Ngọc Tỷ', '24', A + 'ActivityJadeSeal/_ResStatic/Texture/lingtai_bj (1)', '', '1200001', '234 235 236 237', 'Rút Thưởng Ngọc Tỷ|Bí Bảo Ngọc Tỷ', ''),
+    ('Huyền Thoại Băng Tuyết', '1002_2', A + 'LTH_Winter/_ResStatic/Texture/nuandongduobao_bj', '10004', '325001', '179', 'Đông Ấm Kỳ Mộng|May Mắn', ''),
+    ('Sách Khởi Kỳ Mưu', '1019_1', A + 'QiMou/_ResStatic/Texture/ceqiqimou_liyu_mohubg', '10034', '', '', 'Sách Khởi', ''),
+    ('Nhân Hoàng Vô Song', '200034', A + 'ActivityEmperor/_ResStatic/Texture/yxxl_bg', '10039 82', '', '', 'Nhân Hoàng', ''),
+    ('Thần Công Đoán Dã', '25', A + 'ActivityJadeSeal_ShenGong/_ResStatic/Texture/shengong_bg', '10015', '1500001', '247 248 249 250', 'Thần Công Đoán', ''),
+    ('Khổng Minh Cầu Nguyện', '1004', A + 'KongMingPray/_ResStatic/Texture/kmqy_qiyuan_bg', '10010', '', '', 'Khổng Minh Kỳ Nguyện|Khổng Minh Cầu Nguyện|Cầu Phúc Báu Vật', ''),
+    ('Tàng Phẩm Bí Cảnh', '1011_1', A + 'AntiqueMJ/_ResStatic/TexTure/cangpinmj_bg', '10017', '', '188', 'Tàng Phẩm|WorldCup', ''),
+    ('Giang Hồ Bách Thị', '1030_1', A + 'JiangHu/_ResStatic/Texture/jhbs_bj', '10021 10022', '', '', 'Giang Hồ|Phường Thị|Tào Vận', ''),
+    ('Hoạt Động 3 Ngày', '1151', A + 'BJZB/_ResStatic/Texture/bjzb_bg', '10018 10019 10020', '', '', 'Binh Gia|Bát Trận|Bí Hạp', ''),
+    ('Lễ Hội Mùa Xuân', '1006_1', A + 'ActivityNewYear/ActivityNewYearOne/TexTure/xinchun_BJ2', '10012 10013 10014', '', '', 'Mùa Xuân|Xuân Mới|Hàng Tết|Trừ Họa|Niên Thú|Tân Xuân|Lễ kỷ niệm nửa năm|Gói Bánh|Tưng Bừng|Cầu Phúc Mùa Thu|Trung Thu|Ngày Lễ', ''),
+    ('Mừng Sinh Nhật', '1020_1', A + 'Anniversary/_ResStatic/Texture/yizhounian_bg', '10035 10036 10037 10038', '', '', 'Sinh Nhật', ''),
+    ('Mừng Giáng Sinh', '1007_1', A + 'ActivityNewYear_Christmas/Main/_ResStatic/Texture/SD_BJ1', '', '', '', 'Giáng Sinh', ''),
+    ('Vấn Đỉnh Hành Trình Mới', '1040_1', A + 'Anniversary/_ResStatic/Texture/znqd_BJ1', '10041 10045', '', '', 'Vấn Đỉnh|Học Phủ|Tụ Bảo|Thiên Thu|Quế Nguyệt|Văn Thao', '126'),
+    ('Đại Lễ 1.5', '1006_2', A + 'ActivityNewYear_DuanWu/Main/Texture/xinchun_BJ2_DuanWu', '', '', '', 'Đoan Ngọ|1\\.5|Quân Cơ|Kho Báu Xa Cơ|Anh Hùng Thiếu Niên|Mây Ngàn', ''),
+    ('Phong Vân Tế Hội', '1017', A + 'JointService/_ResStatic/Texture/hefu_bg', '10016', '', '', 'Phong Vân', ''),
+    ('Hợp tác Mục Thần Ký', '1152', A + 'MuShenJi/_ResStatic/Texture/mushen_bg1', '99999', '', '', 'Thạch Quật|Mục Thần', ''),
+    ('Dao Đài Linh Giám', '1011_1', NENCHUNG, '', '', '', 'Dao Đài', ''),
+    ('Sự Kiện Trang Phục', '18', L_ + 'QunYingXianLi/_ResStatic/Texture/qunyingjiyu_bg', '10001 20001', '', '', 'Trang Phục', ''),
+    ('Sự kiện khác', '2', NENCHUNG, '', '', '', '.', ''),
+]
+BANG_VP = {'6': 'Item_HeroPieces', '8': 'equip_Equip', '9': 'Item_BeastPieces', '19': 'Item_WarpathPieces', '26': 'TigerPendant_TigerPendant', '52': 'Item_WraithsPieces'}
 
 
 def _chu(s):
     if not s or s == '0':
         return ''
-    return str(s).replace('√', '\n').strip()
+    s = re.sub(r'(?<=\w)(?:<[^>]+>)+(?=\w)', ' ', str(s).replace('√', ','))      # chữ tô màu trong game hay viết liền, bỏ thẻ màu thì phải trả lại khoảng trắng
+    return re.sub(r'<[^>]+>', '', s).replace(' ,', ',').strip()
 
 
-OPEN_TYPE = {'3': 'Theo ngày server', '4': 'Lặp lại', '5': 'Hàng tháng'}
-
-RES_NAME = {
-    '100001': 'EXP', '100002': 'Nguyên Bảo', '100003': 'Bạc Khóa',
-    '100004': 'Bạc', '100005': 'Thể Lực', '100006': 'Công Huân',
-    '100007': 'Vinh Dự', '100008': 'Điểm Liên Server',
-    '100009': 'Mảnh Hồn', '100010': 'EXP Tướng',
-    '100011': 'Danh Vọng', '100012': 'Vinh Dự PVP',
-    '100037': 'Tích Điểm', '100046': 'Điểm Sự Kiện',
-}
+def _so(s, m=0):
+    try:
+        return int(s)
+    except (TypeError, ValueError):
+        return m
 
 
 class SuKienMixin:
@@ -32,546 +75,388 @@ class SuKienMixin:
             traceback.print_exc()
             print('Sự kiện không dựng được:', repr(e)[:150], flush=True)
 
-    # ── helpers ──
-
-    def _sk_items_map(self):
-        if not hasattr(self, '_sk_items'):
-            self._sk_items = {r['id']: r for r in hang(self.T, 'Item_ItemBase')}
-        return self._sk_items
-
-    def _sk_heroes_map(self):
-        if not hasattr(self, '_sk_heroes'):
-            try:
-                self._sk_heroes = {r['id']: r for r in hang(self.T, 'Hero_HeroBase')}
-            except Exception:
-                self._sk_heroes = {}
-        return self._sk_heroes
-
-    def _sk_item_name(self, item_id):
-        it = self._sk_items_map().get(str(item_id))
-        return _chu(it.get('name', '')) if it else ''
-
-    def _sk_item_icon(self, item_id):
-        it = self._sk_items_map().get(str(item_id))
-        if it:
-            icon_id = it.get('icon', '')
-            if icon_id and icon_id != '0':
-                return self.tex('Item/ItemIcon/item_icon_' + icon_id,
-                                'Item/ItemIcon/item_icon_' + str(item_id))
+    # ── vật phẩm ──
+    def _sk_hinh(self, *ds):
+        """Hình đầu tiên có trong gói của game; hai gói Activity không nằm trong self.anh nên dò riêng."""
+        if not hasattr(self, '_sk_goi'):
+            self._sk_goi = {b + ':' + p for b in ('Activity', 'ActivityLocal') for p, t in self.tep.get(b, ()) if t == 'cc.Texture2D'}
+        for p in ds:
+            if p and p in self._sk_goi:
+                return ['tex', p]
+            if p and p in self.anh:
+                return self.tex(p)
         return None
 
-    def _sk_reward(self, reward_str):
-        if not reward_str or reward_str == '0':
-            return ''
-        items = self._sk_items_map()
-        heroes = self._sk_heroes_map()
-        parts = []
-        for seg in reward_str.split('#'):
-            f = seg.split(':')
-            if len(f) < 3:
+    def _sk_nut(self, *ds):
+        if not hasattr(self, '_sk_nutb'):
+            self._sk_nutb = {}
+            for p in sorted(self.anh):
+                m = re.search(r'/huodong_stencil_(\w+)$', p)
+                if m and 'Banner' not in p:
+                    self._sk_nutb.setdefault(m[1], p)
+        return next((self.tex(self._sk_nutb[x]) for x in ds if x in self._sk_nutb), None)
+
+    def _sk_vp(self, loai, ma):
+        """Số thứ tự của vật phẩm trong bảng chung của trang; bảng chung giữ [tên, hình, phẩm chất]."""
+        k = (loai, ma)
+        if k in self._vpi:
+            return self._vpi[k]
+        r, hinh = None, None
+        if loai == '7':
+            r = self._vpb['Hero_HeroBase'].get(ma)
+            if r:
+                self._vpl.append(['Thẻ %s %s sao' % (_chu(r['name']), r['star']), self._sk_hinh('Hero/HeroHead/hero_head_' + ma[:-1] + '0', 'Hero/HeroHead/hero_head_' + ma[:-2] + '00'), 5])
+        else:
+            r = (self._vpb[BANG_VP[loai]].get(ma) if loai in BANG_VP else None) or self._vpb['Item_ItemBase'].get(ma) or next((b[ma] for b in self._vpb.values() if ma in b), None)
+            if r:
+                ten, ic = _chu(r['name']), r.get('icon') or ma
+                if loai in ('6', '9', '52') and not ten.startswith('Mảnh'):
+                    ten = 'Mảnh ' + ten
+                hinh = self._sk_hinh('Item/ItemIcon/item_icon_' + ic, 'Item/ItemIcon/item_icon_' + ma, *['Hero/HeroHead/hero_head_' + x for x in ((ic, ma) if loai == '6' else ())])
+                self._vpl.append([ten, hinh, _so(r.get('show_quality') or r.get('quality'), 1)])
+        if not r:
+            r = next((x for L in self._sk_b['WishRecruit_WishRecruit'].values() for x in L if x['heroid'].startswith(loai + ':' + ma + ':')), None)
+            if not r:
+                self._vpt.add(':'.join(k))
+            self._vpl.append([_chu(r['name']) if r else 'Vật phẩm mã ' + ma, self._sk_hinh('Item/ItemIcon/item_icon_' + ma, *['JadeSeal:' + x.split(':', 1)[-1] for x in self.anh if r and x.endswith('_' + r['hero'])]), 5 if r else 0])
+        v = self._vpl[-1]
+        if not v[1]:                                                          # mượn hình của trang cùng tên trong wiki (cẩm nang, thần thú...)
+            if not hasattr(self, '_sk_ten'):
+                self._sk_ten = {}
+                for t in self.the.values():
+                    h = next((x['f'] for n in ('Chân dung', 'Mảnh', 'Biểu tượng', '') for x in t['hinh'] if x['ten'] == n), None)
+                    if h:
+                        self._sk_ten.setdefault(t['ten'].lower(), h)
+            v[1] = self._sk_ten.get(v[0].lower()) or self._sk_ten.get(re.sub('^(?:Mảnh|Cẩm Nang) ', '', v[0]).lower())
+        self._vpi[k] = len(self._vpl) - 1
+        return self._vpi[k]
+
+    def _sk_qua(self, s):
+        """'2:110033:50#...' -> [[số thứ tự vật phẩm, số lượng]]."""
+        o = []
+        for p in str(s or '').split('#'):
+            p = p.split(':')
+            if len(p) >= 3 and p[2].isdigit() and int(p[2]):
+                o.append([self._sk_vp(p[0], p[1]), int(p[2])])
+        return o
+
+    def _sk_reward(self, s):
+        return ', '.join('%s ×%s' % (self._vpl[i][0], format(n, ',').replace(',', '.')) for i, n in self._sk_qua(s))
+
+    # ── luật gốc ──
+    def _sk_luat(self, nhom):
+        o = []
+        for g in nhom:
+            for r in self._sk_lb.get(g, ()):
+                dong = [x.strip() for x in _chu(r['content']).split('&') if x.strip()]
+                if dong:
+                    o.append([_chu(r['subtitle']) or _chu(r['title']), dong])
+        return o
+
+    # ── bảng quay ──
+    def _sk_quay(self, a, nguon, ten):
+        """Khối quay của hoạt động `a`: giải và trọng số lấy ở Drop_lottery, Drop_card hoặc Drop_DropGroup; giá và mốc bảo hiểm lấy ở bảng biến của hoạt động."""
+        v = self._sk_bien.get(a, {})
+        R = next((self._sk_b['Drop_lottery'][x] for x in nguon if self._sk_b['Drop_lottery'].get(x)), [])
+        the = [] if R else next((self._sk_b['Drop_card'][x] for x in nguon + ([str(int(a) + 0)] if a.isdigit() else []) if self._sk_b['Drop_card'].get(x)), [])
+        nhom = [] if R or the else next((self._sk_b['Drop_DropGroup'][x] for x in nguon if self._sk_b['Drop_DropGroup'].get(x)), [])
+        lay = lambda *t: next((v[x] for x in t if v.get(x)), '')
+        bh = _so(lay('kuiniu_zhaohuan_baodi', 'jinnang_baodi', 'baizhuyaxi_baodi1', 'longjibaozang_baodi'))
+        giai, vong, rieng = [], defaultdict(list), []
+        cho = '0'
+        for r in R or the:
+            lon = r['awards'] == '0'
+            b = (r.get('big_prize') or '0').split('#')
+            if len(b) == 2:
+                lon = True
+            if r['id'] == v.get('drop_grand_award'):
+                lon = True
+            q = self._sk_qua(r['awards'])
+            giai.append([q[0][0] if q else -1, q[0][1] if q else 1, _so(r['weight']), int(lon), _chu(r['awards_name']) if not q else ''])
+            rieng.append(_so(b[1]) if len(b) == 2 and _so(b[1]) < 1000 else 0)
+            vong[(r.get('Round') or '0') if (r.get('turn') or '0') == '0' else r['turn']].append(giai[-1] + [_so(r.get('awards_number'), 1) or 1])
+        if nhom:
+            tg = sum(_so(g['Weight']) for g in nhom)
+            for g in nhom:
+                L = [x for x in self._sk_b['Drop_DropGroupAwards'].get(g['GroupId'], []) if _so(x['Weight'])]
+                t = sum(_so(x['Weight']) for x in L)
+                lon = _so(g.get('MustOut'))
+                bh = bh or lon
+                for x in L:
+                    q = self._sk_qua(x['Awards'])
+                    if q:
+                        giai.append([q[0][0], q[0][1], round(_so(g['Weight']) / tg * _so(x['Weight']) / t * 1e6), int(bool(lon)), ''])
+        if not giai:
+            return None
+        o = dict(k='quay', ten=ten, giai=giai)
+        buoc = self._sk_qua('#'.join(v.get('kuiniu_hanshu_cost%d' % i, '') for i in range(1, 11))) or self._sk_qua_0(v.get('lucky_draw_cost', ''))
+        if buoc or v.get('Extract_consumption'):                               # rút không hoàn lại: hết vòng này mới sang vòng sau
+            o.update(kieu='het', vong=[vong[x] for x in sorted(vong, key=_so)], giai=[])
+            o['buoc'] = buoc or [[-1, _so(x.split('_')[1])] for x in v['Extract_consumption'].split('#')]
+            return o
+        ve = self._sk_qua(lay('WishRecruit_jsqx_cost', 'raffle_item_cost', 'item_recruit_cost', 'LuckyMarbles_per', 'longjibaozang_cost'))
+        ngoc = self._sk_qua(lay('WishRecruit_jsqx_goldcost', 'raffle_pay_cost'))
+        o.update(kieu='bt', ve=ve[0] if ve else None, free=_so(lay('WishRecruit_jsqx_free', 'number_of_raffle_free', 'free_recruit_cnt')), ngoc=ngoc[0] if ngoc else None, ngocn=_so(lay('WishRecruit_jsqx_gold', 'number_of_raffle_pay')))
+        chon, thay = [], set()                                                # giải tâm nguyện: người chơi tự chọn trong danh sách của game
+        for r in self._sk_b['WishRecruit_WishRecruit'].get(a, []):
+            q = self._sk_qua(r['heroid'])
+            if q and r['heroid'] not in thay and any(g[0] < 0 for g in giai):
+                thay.add(r['heroid'])
+                chon.append([q[0][0], q[0][1], 0 if a == '407001' else _so(r['times'])])
+        if v.get('baizhuyaxi1'):
+            chon = [[i, n, 0] for i, n in self._sk_qua(v['baizhuyaxi1'])]
+        if chon:
+            o['chon'] = chon
+        if any(rieng):
+            bh = min(x for x in rieng if x)
+            for g, x, r in zip(giai, rieng, R):
+                if g[3] and x != bh and r['awards'] != '0':                    # giải lớn phụ: đếm bảo hiểm riêng, 50000 trong dữ liệu coi như không có
+                    g[3] = 2
+                    g.append(x)
+        if bh and any(g[3] for g in giai):
+            o['bh'] = bh
+        return o
+
+    def _sk_qua_0(self, s):
+        """Như _sk_qua nhưng giữ cả lượt giá 0 (lượt đầu miễn phí)."""
+        return [[self._sk_vp(*p.split(':')[:2]), int(p.split(':')[2])] for p in s.split('#') if p.count(':') == 2]
+
+    def _sk_gia(self, pay, item=''):
+        q = self._sk_qua(item)
+        if q:
+            return '%s %s' % (format(q[0][1], ',').replace(',', '.'), self._vpl[q[0][0]][0])
+        r = self._sk_nap.get(pay)
+        if not r:
+            return 'Miễn phí' if str(item).endswith(':0') else ''
+        return 'Miễn phí' if _so(r['rmb']) == 0 else r['rmb'] + ' NP'
+
+    # ── các khối danh sách của một hoạt động ──
+    def _sk_khoi(self, a, d):
+        ma = [x for x in dict.fromkeys([a, d.get('task'), d.get('charge'), d.get('bonus'), d.get('drop'), d.get('rankreward')]) if x and x != '0']
+        B, o = self._sk_b, []
+
+        def ds(ten, nut, nhom):
+            nhom = [[n, L] for n, L in nhom if L]
+            if nhom:
+                o.append(dict(k='ds', ten=ten, nut=nut, nhom=nhom))
+        q = self._sk_quay(a, [x for x in (a, d.get('drop')) if x], '')
+        if q:
+            o.append(q)
+        lay = lambda b, *c: next((B[b][x] for x in c or ma if B[b].get(x)), [])
+        g = defaultdict(list)
+        for r in lay('Activity_Progress', a):
+            g[''].append(['Mốc %s' % r['Progressx'], self._sk_qua(r['Awards']), '', _so(r['Progressx'])])
+        ds('Mốc thưởng', 'Nhận', g.items())
+        v = self._sk_bien.get(a, {})
+        ds('Mức nạp ít nhất để vào bảng', '', [['', [['Hạng ' + x.split(':')[0], [], x.split(':')[1] + ' NP'] for x in v.get('charge_min', '').split('#') if ':' in x]]])
+        qua = [['Thưởng lời nhắn của tôi', v.get('qunyingjiyu_wdjy_award')], ['Thưởng lời nhắn của nhà phát triển', v.get('qunyingjiyu_chjy_awards')], ['Quà Tốt Đăng Nhập', v.get('qunyingxianli_award1')],
+               ['Quà Tốt Đặt Hẹn', v.get('qunyingxianli_award2')], ['Trực tuyến 30 phút', v.get('qunyingxianli_award3')], ['Đạt đến cấp 30', v.get('qunyingxianli_award4')]]
+        ds('Quà', 'Nhận', [['', [[n, self._sk_qua(x), ''] for n, x in qua if x]]])
+        ds('Thưởng lớn vòng', 'Nhận', [['', [['Làm hết nhiệm vụ vòng %d' % i, self._sk_qua(v['awards_turn%d' % i]), ''] for i in range(1, 11) if v.get('awards_turn%d' % i)]]])
+        ruong = lay('CrazyBox_BoxContent', a)
+        ds('Mở rương', 'Mở', [['', [[_chu(r['name']), self._sk_qua(r['content']), ''] for r in ruong]]])
+        them = defaultdict(dict)
+        for r in lay('CrazyBox_BoxAdditionAwards', a):
+            them[r['itemid']][r['level']] = self._sk_qua(r['awards'])
+        ds('Quà cộng thêm theo cấp rương', '', [['Cấp %s%s' % (r['level'], ' · lên cấp tiếp cần ' + self._sk_gia('', r['cost']) if self._sk_qua(r['cost']) else ''), [[_chu(x['name']), them[x['itemid']].get(r['level'], []), ''] for x in ruong if them[x['itemid']].get(r['level'])]] for r in lay('CrazyBox_BoxIncome', a)])
+        g = defaultdict(list)
+        for r in lay('Task_RankingTask', a):
+            g['Vòng ' + r['phase'] if len({x['phase'] for x in lay('Task_RankingTask', a)}) > 1 else ''].append([_chu(r['name']), self._sk_qua(r['award']), ''])
+        ds('Nhiệm vụ', 'Nhận', g.items())
+        for r in lay('Charge_BattlePass', a):
+            if 'Đông Ấm' in r['name'] or r['name'].startswith('Thần Thú'):      # dùng chung mã nhưng là chiến lệnh của sự kiện khác
                 continue
-            rtype, rid, cnt = f[0], f[1], f[2]
-            if not cnt.isdigit() or int(cnt) == 0:
-                continue
-            cs = format(int(cnt), ',').replace(',', '.')
-            if rtype == '1':
-                name = RES_NAME.get(rid, self._sk_item_name(rid) or 'res:' + rid)
-            elif rtype == '7':
-                h = heroes.get(rid)
-                name = 'thẻ %s %s sao' % (_chu(h['name']), h.get('star', '?')) if h else 'thẻ tướng ' + rid
-            elif rtype in ('6', '9', '10', '52', '57', '58', '82', '98'):
-                name = self._sk_item_name(rid) or 'mảnh ' + rid
-            elif rtype == '26':
-                name = self._sk_item_name(rid) or 'hổ phù ' + rid
-            elif rtype == '27':
-                name = self._sk_item_name(rid) or 'võ hồn ' + rid
-            else:
-                name = self._sk_item_name(rid) or 'vật phẩm ' + rid
-            parts.append('%s ×%s' % (name, cs))
-        return ' + '.join(parts)
+            L = B['Task_BattlePassTask'].get(r['id'], [])
+            ds(_chu(r['name']), 'Nhận', [['Miễn phí', [[_chu(x['name']), self._sk_qua(x['free']), ''] for x in L if self._sk_qua(x['free'])]], ['Mua chiến lệnh' + (' · ' + self._sk_gia(r['payid']) if self._sk_gia(r['payid']) else ''), [['Nhận ngay khi mua', self._sk_qua(r['award']), '']] + [[_chu(x['name']), self._sk_qua(x['Paid']), ''] for x in L if self._sk_qua(x['Paid'])]]])
+        L = [B['Charge_SkinGifts'][x][0] for x in dict.fromkeys(r['skingifts_id'] for r in lay('WishRecruit_WishRecruitSkin', a)) if B['Charge_SkinGifts'].get(x)]
+        ds('Trang phục bán lần lượt theo kỳ', 'Mua', [['', [[_chu(r['skin_word']) or _chu(r['name']), self._sk_qua(r['award2'] + '#' + r['fixed_award']), self._sk_gia(r['pay_id']) or r['money'] + ' NP', 0, _so(r['limit']), 'Chọn thêm %s trong: %s' % (v.get('fixed_reward_number', '4') + ' món', ', '.join('%s ×%d' % (self._vpl[i][0], n) for i, n in self._sk_qua(r['optional_award'])))] for r in L]]])
+        ds('Điểm danh', 'Nhận', [['', [['Ngày ' + r['dayIdx'], self._sk_qua(r['Awards']), ''] for r in lay('Activity_SignIn', a)]]])
+        g = defaultdict(list)
+        T = lay('Task_ActivityTask', *[x for x in (a, d.get('task')) if x])
+        ky = {r['phase'] for r in T}
+        for r in T:
+            n = r['period'].split('_')
+            nhan = ' · '.join(x for x in ('Kỳ ' + r['phase'] if len(ky) > 1 else '', 'Ngày ' + n[0] if len(n) == 2 else '') if x)
+            g[nhan].append([_chu(r['name']), self._sk_qua(r['award']), ''])
+        ds('Nhiệm vụ', 'Nhận', g.items())
+        g = defaultdict(list)
+        for r in lay('Task_LimitTask', a):
+            g['Kỳ %s · %s' % (r['period'], _chu(r['name']))].append([_chu(r['desc']), self._sk_qua(r['award']), ''])
+        if not T:
+            ds('Nhiệm vụ', 'Nhận', g.items())
+        g = defaultdict(list)
+        for r in lay('Task_HreoArrive', a):
+            q = self._sk_qua('6:%s:1' % r['heroId'])
+            g[self._vpl[q[0][0]][0].replace('Mảnh ', '')].append([_chu(r['desc']) or _chu(r['name']), self._sk_qua(r['reward']), ''])
+        ds('Nhiệm vụ', 'Nhận', g.items())
+        for b, ten in (('WishRecruit_WishTask', 'Mốc tăng sao'), ('Bonus_activityfree', 'Mốc tăng sao')):
+            ds(ten, 'Nhận', [['', [['Mốc %s' % r['cost'], self._sk_qua(r['free']), ''] for r in lay(b, a)]]])
+        g = defaultdict(list)
+        for r in lay('WishRecruit_Week', *[x for x in (a, d.get('charge')) if x]):
+            n = [self._sk_qua(x) for x in r['award7'].split('#')]
+            g[(_chu(r['name']) + (' · kỳ ' + r['period'] if _so(r['period']) > 1 else '')) + (' · ' + self._sk_gia(r['pay_id']) if self._sk_gia(r['pay_id']) else '')] = [['Ngày %d' % (i + 1), x, ''] for i, x in enumerate(n) if x]
+        thay = {}
+        for n, L in g.items():
+            thay.setdefault(repr(L), (n.replace(' · kỳ ' + n.split(' · kỳ ')[-1].split(' · ')[0], '') if ' · kỳ ' in n else n, L))
+        ds('Thẻ tuần', 'Nhận', thay.values())
+        g = defaultdict(list)
+        for r in sorted(lay('Charge_ActivityGifts', *[x for x in ma if x != d.get('task')], *[x for x in (d.get('para') or '').split('#') if x.isdigit() and len(x) > 5]), key=lambda r: (_so(r.get('Open_day')), _so(r['sort']))):
+            han = _so(r['limit'])
+            g['Ngày ' + r['Open_day'] if _so(r.get('Open_day')) else ''].append([_chu(r['name']), self._sk_qua(r['award_show']), self._sk_gia(r['pay_id'], r['item']), 0, han if 0 < han < 99 else 0])
+        ds('Gói', 'Mua', g.items())
+        g = defaultdict(list)
+        E = lay('Bonus_exchange') or lay('Bonus_activityexchange')
+        ky = {r['actualperiod'] for r in E}
+        for r in sorted(E, key=lambda r: _so(r['sort'])):
+            han, x = _so(r['limit']), self._sk_qua(r['reward'])
+            if x:
+                g['Kỳ ' + r['actualperiod'] if len(ky) > 1 else ''].append([self._vpl[x[0][0]][0], x, self._sk_gia('', r['item']) or 'Miễn phí', 0, han if 0 < han < 99 else 0])
+        ds('Đổi thưởng', 'Đổi', sorted(g.items()))
+        g = defaultdict(list)
+        for r in lay('Ranking_activityreward', *[x for x in (a, d.get('rankreward')) if x]):
+            m = r['rank'].split('_')
+            g['Vòng ' + r['round'] if _so(r.get('round'), 1) > 1 else ''].append(['Hạng ' + (m[0] if m[0] == m[-1] else '–'.join(m)), self._sk_qua(r['awards']), ''])
+        ds('Xếp hạng', '', g.items())
+        g = defaultdict(list)
+        for r in lay('WishRecruit_GiftWish', a):
+            q = self._sk_qua(r['award'])
+            g[''].append([_chu(r['describe']) + (' · ' + _chu(r['word_dsc']) if _chu(r['word_dsc']) else ''), q, ''])
+        ds('Chọn quà tâm nguyện', 'Chọn', g.items())
+        ds('Gói Chúa Công', 'Mua', [['', [[_chu(r['name']), self._sk_qua(r['award']), self._sk_gia(r['pay_id']), 0, _so(r['limit'])] for r in lay('WishRecruit_RoleGift', a)]]])
+        return o
 
-    # ── load all data ──
+    def _sk_dk(self, r):
+        mo = {'3': 'Mở ngày thứ %s của server', '4': 'Sự kiện lặp lại, mốc mở %s', '5': 'Hằng tháng, từ ngày %s'}.get(r['OpenType'], 'Mốc mở %s') % r['OpenTime']
+        cap = 'cần cấp %s' % r['RoleLevel']
+        if r['OpenTime'] == '999' or r['RoleLevel'] == '999':
+            return 'Đang tắt trong dữ liệu game · kéo dài %s ngày' % r['Duration']
+        return '%s · kéo dài %s ngày · %s' % (mo, r['Duration'], cap)
 
-    def _sk_load(self):
-        AA = list(hang(self.T, 'Activity_Activity'))
-        AD = {r['id']: r for r in hang(self.T, 'Activity_ActivityDetail')}
+    # ── sự kiện cố định ──
+    def _sk_co_dinh(self):
+        ct = {r['id']: r for r in hang(self.T, 'Activity_ActivityDetail')}
+        nh = {}
+        for r in hang(self.T, 'Activity_Activity'):
+            if r.get('Stencilname'):
+                nh.setdefault(_chu(r['Stencilname']), {}).setdefault((r['StencilID'], r['OpenTime']), []).append(r)
+        o = []
+        for ten, dots in nh.items():
+            D = []
+            for i, L in enumerate(dots.values()):
+                L.sort(key=lambda r: _so(r['Entrance']))
+                r0, tab, mau = L[0], [], L[0]['Stencil']
+                for r in L:
+                    d = ct.get(r['id'], {})
+                    n = _chu(r['ActivityName'])
+                    luat = self._sk_luat([x for x in (d.get('Desc') or '').split('#') if x and x != '0'] or LUAT_TEN.get(n, '175' if n.startswith('Thí Luyện ') and r['Stencil'] == '22' else '').split())
+                    if n == 'Thần Thú Giáng Lâm' and r['Stencil'] != '15':      # thẻ đua top cùng tên, luật khác
+                        luat = self._sk_luat(['134'])
+                    if n == 'Gói Trợ Lực' and r['Stencil'] == '16':
+                        luat = []
+                    if r['Stencil'] == '16':                                  # luật Võ Thánh chia sẵn năm phần theo đúng thứ tự năm thẻ
+                        luat = self._sk_luat(['147'])[_so(r['Entrance']) - 1:_so(r['Entrance'])]
+                    tab.append(dict(ten=_chu(r['ActivityName']), slogan=_chu(r['Slogan']), luat=luat, khoi=self._sk_khoi(r['id'], d)))
+                D.append(dict(ten='Đợt %d' % (i + 1), dk=self._sk_dk(r0), tab=tab,
+                              nen=self._sk_hinh(NENTEN.get(ten), NENSK.get(mau), NENCHUNG), bn=self._sk_hinh(*[g + BN + 'banner' + x for x in [r['id'] for r in L] for g in (A + '_Common', L_ + 'Common')])))
+            o.append(dict(ten=ten, ic=self._sk_nut(mau, {'3': '1003_1', '4': '1002_1', '6': '1002_3', '8': '1013_5', '9': '1003_2', '15': '10', '16': '1003_1', '17': '2', '29': '14', '50': '10', '51': '11', '52': '12', '53': '13', '54': '14'}.get(mau, '2')), dot=D))
+        return o
 
-        AP = defaultdict(list)
-        for r in hang(self.T, 'Activity_Progress'):
-            AP[r['ActivityId']].append(r)
-
-        ASI = defaultdict(list)
-        for r in hang(self.T, 'Activity_SignIn'):
-            ASI[r['ActivityId']].append(r)
-
-        AT = defaultdict(list)
-        for r in hang(self.T, 'Task_ActivityTask'):
-            AT[r['sub']].append(r)
-
-        DG = defaultdict(list)
-        for r in hang(self.T, 'Drop_DropGroup'):
-            DG[r['ActivityId']].append(r)
-        DGA = defaultdict(list)
-        for r in hang(self.T, 'Drop_DropGroupAwards'):
-            DGA[r['GroupId']].append(r)
-
-        AG = defaultdict(list)
-        for r in hang(self.T, 'Charge_ActivityGifts'):
-            AG[r['activity']].append(r)
-
-        BE = defaultdict(list)
-        for r in hang(self.T, 'Bonus_exchange'):
-            BE[r['activityid']].append(r)
-
-        BAE = defaultdict(list)
-        for r in hang(self.T, 'Bonus_activityexchange'):
-            BAE[r['sub']].append(r)
-
-        by_stencil = defaultdict(list)
-        for r in AA:
-            sn = r.get('Stencilname', '')
-            if sn:
-                by_stencil[sn].append(r)
-
-        return AA, AD, AP, ASI, AT, DG, DGA, AG, BE, BAE, by_stencil
-
-    # ── render sub-tables (returns list of [title, columns, rows]) ──
-
-    def _sk_tbl_tasks(self, task_id, AT):
-        tasks = AT.get(task_id, [])
-        if not tasks:
-            return []
-        rows = []
-        for t in sorted(tasks, key=lambda x: int(x.get('cost', '0') or '0')):
-            name = _chu(t.get('name', ''))
-            cost = t.get('cost', '')
-            award = self._sk_reward(t.get('award', ''))
-            if name and award:
-                cost_txt = ' (×%s)' % cost if cost and cost != '0' else ''
-                rows.append([name + cost_txt, award])
-        if not rows:
-            return []
-        return [['Nhiệm vụ (%d)' % len(rows), ['Nhiệm vụ', 'Phần thưởng'], rows]]
-
-    def _sk_tbl_progress(self, act_id, AP):
-        progs = AP.get(act_id, [])
-        if not progs:
-            return []
-        rows = []
-        for p in sorted(progs, key=lambda x: int(x.get('Progressx', '0'))):
-            px = p.get('Progressx', '')
-            award = self._sk_reward(p.get('Awards', ''))
-            if award:
-                rows.append(['Mốc %s' % px, award])
-        if not rows:
-            return []
-        return [['Mốc thưởng (%d)' % len(rows), ['Mốc', 'Phần thưởng'], rows]]
-
-    def _sk_tbl_signin(self, act_id, ASI):
-        days = ASI.get(act_id, [])
-        if not days:
-            return []
-        rows = []
-        for d in sorted(days, key=lambda x: int(x.get('dayIdx', '0'))):
-            award = self._sk_reward(d.get('Awards', ''))
-            if award:
-                rows.append(['Ngày %s' % d.get('dayIdx', ''), award])
-        if not rows:
-            return []
-        return [['Điểm danh (%d ngày)' % len(rows), ['Ngày', 'Phần thưởng'], rows]]
-
-    def _sk_tbl_drop(self, drop_id, DG, DGA):
-        groups = DG.get(drop_id, [])
-        if not groups:
-            return []
-        tables = []
-        for g in groups:
-            gid = g['GroupId']
-            awards = DGA.get(gid, [])
-            if not awards:
-                continue
-            rows = []
-            must = g.get('MustOut', '')
-            not_out = g.get('NotOut', '')
-            for a in sorted(awards, key=lambda x: -int(x.get('Weight', '0') or '0')):
-                aw_text = self._sk_reward(a.get('Awards', ''))
-                weight = a.get('Weight', '0')
-                ws = a.get('Weight_Show', '')
-                tips = a.get('Tips', '')
-                w = ws if ws and ws != '0' else weight
-                note = ''
-                if a.get('MustOut', '') and a['MustOut'] != '0':
-                    note = ' (bảo đảm %s lần)' % a['MustOut']
-                if tips == '1':
-                    note += ' ★'
-                elif tips == '2':
-                    note += ' ★★'
-                if aw_text:
-                    rows.append([aw_text, w + note])
-            if rows:
-                extra = ''
-                if must and must != '0':
-                    extra += ' — bảo đảm sau %s lần' % must
-                if not_out and not_out != '0':
-                    extra += ' — tối đa %s lần không trúng' % not_out
-                tables.append(['Rút thăm (%d giải%s)' % (len(rows), extra),
-                                ['Phần thưởng', 'Tỷ trọng'], rows])
-        return tables
-
-    def _sk_tbl_charge(self, charge_id, AG):
-        gifts = AG.get(charge_id, [])
-        if not gifts:
-            return []
-        rows = []
-        for g in sorted(gifts, key=lambda x: int(x.get('sort', '0') or '0')):
-            name = _chu(g.get('name', ''))
-            award = self._sk_reward(g.get('award_show', ''))
-            limit = g.get('limit', '')
-            refresh = g.get('refresh', '0')
-            price = g.get('show_price', '')
-            info = name
-            if limit and limit != '0' and limit != '99':
-                info += ' (×%s)' % limit
-            if refresh and refresh != '0':
-                info += ' ↻'
-            rows.append([info, award or '—',
-                         price if price and price != '0' else 'Miễn phí'])
-        if not rows:
-            return []
-        return [['Gói (%d)' % len(rows), ['Gói', 'Phần thưởng', 'Giá'], rows]]
-
-    def _sk_tbl_exchange(self, bonus_id, BE, BAE):
-        items_be = BE.get(bonus_id, [])
-        items_bae = BAE.get(bonus_id, [])
-        all_ex = items_be + items_bae
-        if not all_ex:
-            return []
-
-        by_period = defaultdict(list)
-        for r in all_ex:
-            p = r.get('actualperiod', '1')
-            by_period[p].append(r)
-
-        tables = []
-        for period in sorted(by_period.keys(), key=lambda x: int(x) if x.isdigit() else 0):
-            rows = []
-            for r in sorted(by_period[period], key=lambda x: int(x.get('sort', '0') or '0')):
-                cost_str = r.get('item', '0')
-                reward = self._sk_reward(r.get('reward', ''))
-                cost = self._sk_reward(cost_str) if cost_str and cost_str != '0' else 'Miễn phí'
-                limit = r.get('limit', '')
-                limit_txt = ' (×%s)' % limit if limit and limit != '0' and limit != '9999' else ''
-                if reward:
-                    rows.append([reward + limit_txt, cost])
-            if rows:
-                title = 'Đổi thưởng'
-                if len(by_period) > 1:
-                    title += ' — Chu kỳ %s' % period
-                tables.append(['%s (%d món)' % (title, len(rows)),
-                                ['Nhận', 'Chi phí'], rows])
-        return tables
-
-    # ── build ──
-
-    def _sk_build(self):
-        AA, AD, AP, ASI, AT, DG, DGA, AG, BE, BAE, by_stencil = self._sk_load()
-
-        lt = list(hang(self.T, 'Task_LimitTask'))
-        wt = list(hang(self.T, 'Task_Weeklytask'))
-        si = list(hang(self.T, 'Bonus_sign_in'))
-        bp = list(hang(self.T, 'Charge_BattlePass'))
-
-        try:
-            WR = list(hang(self.T, 'WishRecruit_WishRecruit'))
-        except Exception:
-            WR = []
-        try:
-            WP = list(hang(self.T, 'WishRecruit_WishPrivileges'))
-        except Exception:
-            WP = []
-        try:
-            WT_wish = list(hang(self.T, 'WishRecruit_WishTask'))
-        except Exception:
-            WT_wish = []
-        try:
-            GW = list(hang(self.T, 'WishRecruit_GiftWish'))
-        except Exception:
-            GW = []
-        try:
-            RG = list(hang(self.T, 'WishRecruit_RoleGift'))
-        except Exception:
-            RG = []
-        try:
-            WK = list(hang(self.T, 'WishRecruit_Week'))
-        except Exception:
-            WK = []
-
-        k = []
-        H = []
-
-        STENCIL_DESC = {
-            1: 'Sự kiện 7 ngày đầu khi mở server mới. Hoàn thành nhiệm vụ hàng ngày để nhận quà lớn.',
-            2: 'Sự kiện tích nạp/mua gói trong thời gian giới hạn.',
-            3: 'Chiêu mộ tướng theo đợt với tỉ lệ UP. Dùng xu chiêu mộ hoặc nguyên bảo.',
-            4: 'Quay vòng may mắn với các phần thưởng giá trị. Mỗi lần quay tốn xu hoặc nguyên bảo.',
-            5: 'Kết duyên thần thú, nhận mảnh và phần thưởng qua các giai đoạn.',
-            6: 'Mê cung tàng bảo — khám phá mê cung để nhận vật phẩm tăng sao.',
-            7: 'Mua gói trang phục và trang sức đặc biệt với giá ưu đãi.',
-            8: 'Danh tướng mới ra mắt. Hoàn thành nhiệm vụ để nhận mảnh tướng.',
-            9: 'Thần ma giáng lâm — boss đặc biệt với phần thưởng hiếm.',
-            10: 'Tập kết võ tướng — tích điểm triệu hồi để đổi thưởng.',
-            12: 'Đột phá thần binh — nâng cấp vũ khí thần binh với chi phí giảm.',
-            13: 'Nghiên cứu cẩm nang — đầu tư cẩm nang nhận thưởng hoàn trả.',
-            14: 'Tinh luyện bảo thạch — nâng cấp ngọc với chi phí giảm.',
-            15: 'Nhiệm vụ tích điểm theo tháng hoặc theo đợt.',
-            16: 'Võ Thánh giáng lâm — thí luyện boss với phần thưởng hiếm.',
-            17: 'Gói quà đặc biệt dành cho chúa công.',
-            18: 'Mua trang phục đặc biệt giới hạn thời gian.',
-            19: 'Long Cơ hiện thế — kết duyên Long Cơ với phần thưởng đặc biệt.',
-            20: 'Hiến lễ đổi thưởng — dùng vật phẩm thường đổi vật phẩm hiếm.',
-            21: 'Bài châu nhã hí — mini game với phần thưởng.',
-            22: 'Thí luyện kỳ môn — chơi bi cơ xảo nhận thưởng.',
-            24: 'Bí bảo ngọc tỷ — rút thăm nhận ngọc tỷ và ấn hiếm.',
-            25: 'Thần công rèn đúc — rút thăm nhận mảnh thần võ.',
-            28: 'Kim ngọc mãn đường — thu thập ngọc quý.',
-            29: 'Châu ngọc quý hiếm — sự kiện ngọc hiếm 14 ngày.',
-            57: 'Quà tặng cả ngày — đăng nhập mỗi ngày nhận quà miễn phí.',
-        }
-
-        # ═══ Tab 1: Sự kiện cố định (Config) ═══
-        sk_items = []
-        for sn in sorted(by_stencil.keys()):
-            items_in = by_stencil[sn]
-            dong = []
-            bc = []
-            rep = items_in[0]
-            stencil = rep['Stencil']
-
-            slogan = _chu(rep.get('Slogan', ''))
-            if slogan:
-                dong.append(['Giới thiệu', slogan])
-
-            desc = STENCIL_DESC.get(int(stencil), '')
-            if desc:
-                dong.append(['Cách chơi', desc])
-
-            durations = sorted(set(r.get('Duration', '') for r in items_in
-                                   if r.get('Duration', '0') != '0'))
-            ot = set(r.get('OpenType', '') for r in items_in)
-            levels = sorted(set(r.get('RoleLevel', '') for r in items_in
-                                if r.get('RoleLevel', '0') not in ('0', '999', '')))
-            circulate = any(r.get('circulate', '0') != '0' for r in items_in)
-            act_names = sorted(set(r['ActivityName'] for r in items_in))
-
-            dur_text = ', '.join('%s ngày' % d for d in durations) if durations else '—'
-            dong.append(['Thời hạn', dur_text])
-            dong.append(['Loại', ', '.join(OPEN_TYPE.get(o, o) for o in sorted(ot))])
-            if circulate:
-                dong.append(['Lặp lại', 'Có (chu kỳ)'])
-            if levels:
-                dong.append(['Cấp yêu cầu', 'Cấp ' + ', '.join(levels)])
-            dong.append(['Hoạt động', ' · '.join(act_names)])
-
-            # WishRecruit hero pool cho sự kiện này
-            act_ids = set(r['id'] for r in items_in)
-            wr_heroes = []
-            for r in WR:
-                if r['activity'] in act_ids and r.get('name'):
-                    wr_heroes.append(r)
-            if wr_heroes:
-                hero_names = []
-                for h in wr_heroes[:20]:
-                    up = ' ★UP' if h.get('UP', '0') != '0' else ''
-                    hero_names.append(_chu(h['name']) + up)
-                dong.append(['Pool chiêu mộ', ' · '.join(hero_names)])
-                if len(wr_heroes) > 20:
-                    dong.append(['', '... và %d tướng khác' % (len(wr_heroes) - 20)])
-
-            seen = set()
-            for r in sorted(items_in, key=lambda x: int(x.get('Entrance', '0') or '0')):
-                aname = r['ActivityName']
-                aid = r['id']
-                d = AD.get(aid, {})
-                act_key = aname + '|' + aid
-                if act_key in seen:
+    # ── sự kiện do máy chủ gửi ──
+    def _sk_may_chu(self, co):
+        """Tên đợt, vé, thư thu hồi, gói nạp là của game; bảng quay mượn sự kiện cùng loại có trong dữ liệu và ghi rõ là mượn."""
+        dot = {}
+        for ma, ve, sk in self.ve():
+            sk = sk.split(' (')[0].replace(' kỳ này', '')
+            dot.setdefault(sk.lower(), dict(ten=sk, ve=[], thu=[]))['ve'].append(str(ma))
+        for r in hang(self.T, 'Mail_Mail'):
+            m = re.search(r'(?:Sự kiện|Hoạt động|sự kiện|hoạt động) (.+?) (?:kỳ này |lần này )?đã kết thúc', _chu(r['content']))
+            if m and len(m[1]) < 40 and m[1] not in ('hạn giờ', 'võ tướng', 'Yêu Linh') and not re.search(r'[\u4e00-\u9fff]', _chu(r['title'])):
+                e = dot.setdefault(m[1].lower(), dict(ten=m[1], ve=[], thu=[]))
+                e['thu'].append([_chu(r['title']), _chu(r['content'])])
+        mon = {t['sukien'].lower(): t for t in self.the.values() if t.get('sukien')}
+        for k, e in dot.items():
+            t = mon.get(k) or mon.get(k.replace('uỵ', 'ụy'))
+            if t:
+                e.update(lk=t['khoa'], loai=t['loai'], mo=bool(t['hien']), mt=t['ten'], hinh=t['hinh'][0]['f'] if t['hinh'] else None)
+        nap = defaultdict(list)
+        for r in self._sk_nap.values():
+            nap[r['type']].append(r)
+        xh = {r['id']: r for r in hang(self.T, 'Ranking_ranking')}
+        codinh = {t['ten'].lower() for t in co} | {t['ten'].lower() for e in co for d in e['dot'] for t in d['tab']}
+        dung, o = set(), []
+        for ten, ic, nen, gois, muon, luat, mau, bxh in MAYCHU:
+            D = []
+            for k, e in dot.items():
+                if k in dung or k in codinh and k != ten.lower():
                     continue
-                seen.add(act_key)
-
-                task_id = d.get('task', '0')
-                if task_id and task_id != '0':
-                    for t in self._sk_tbl_tasks(task_id, AT):
-                        bc.append([aname + ' — ' + t[0], t[1], t[2]])
-                for t in self._sk_tbl_progress(aid, AP):
-                    bc.append([aname + ' — ' + t[0], t[1], t[2]])
-                for t in self._sk_tbl_signin(aid, ASI):
-                    bc.append([aname + ' — ' + t[0], t[1], t[2]])
-                drop_id = d.get('drop', '0')
-                if drop_id and drop_id != '0':
-                    for t in self._sk_tbl_drop(drop_id, DG, DGA):
-                        bc.append([aname + ' — ' + t[0], t[1], t[2]])
-                bonus_id = d.get('bonus', '0')
-                if bonus_id and bonus_id != '0':
-                    for t in self._sk_tbl_exchange(bonus_id, BE, BAE):
-                        bc.append([aname + ' — ' + t[0], t[1], t[2]])
-                charge_id = d.get('charge', '0')
-                if charge_id and charge_id != '0':
-                    for t in self._sk_tbl_charge(charge_id, AG):
-                        bc.append([aname + ' — ' + t[0], t[1], t[2]])
-
-            sk_items.append(dict(nhan=sn, ten=sn, dong=dong, bc=bc))
-
-        k += self.ph('Sự kiện cố định', self.chon(
-            '%d bộ sự kiện trong dữ liệu game (server mới, lặp lại)' % len(sk_items),
-            sk_items, 0, False) | {'mo': 1})
-
-        # ═══ Tab 2: Sự kiện server (hạn giờ, do server gửi) ═══
-        sv_items = []
-
-        SERVER_EVENTS = [
-            ('Triệu Hồi Yêu Linh', 1000,
-             'Sự kiện triệu hồi yêu linh hiếm. Dùng xu triệu hồi hoặc nguyên bảo để rút thăm nhận yêu linh mới. '
-             'Có cơ chế bảo đảm (pity) — sau số lần nhất định chắc chắn nhận yêu linh UP.'),
-            ('Bí Bảo Cẩm Nang Trân Phẩm', 1002,
-             'Rút thăm nhận cẩm nang trân phẩm (cam/đỏ). Mỗi đợt có cẩm nang UP khác nhau. '
-             'Dùng Chìa Khóa Bí Bảo hoặc nguyên bảo. Có bảo đảm sau 10 lần rút.'),
-            ('Huyền Thoại Băng Tuyết', 1003,
-             'Sự kiện đặc biệt theo mùa. Thu thập điểm sự kiện qua nhiệm vụ hàng ngày, '
-             'đổi phần thưởng giới hạn: skin, khung avatar, hiệu ứng đặc biệt.'),
-            ('Ra Mắt Linh Tướng Mới', 1005,
-             'Linh tướng mới ra mắt với tỉ lệ UP. Triệu hồi để nhận mảnh linh tướng. '
-             'Thường kèm nhiệm vụ sưu tầm và đổi thưởng.'),
-            ('Sách Khởi Kỳ Mưu', 1006,
-             'Sự kiện sách chiến thuật. Hoàn thành nhiệm vụ chiến đấu để nhận sách hiếm, '
-             'nâng cấp kỹ năng và chiến thuật đặc biệt.'),
-            ('Ra Mắt Thần Thú Mới', 1007,
-             'Thần thú mới ra mắt. Triệu hồi hoặc ghép mảnh để nhận thần thú. '
-             'Kèm sự kiện tặng mảnh miễn phí khi đăng nhập.'),
-            ('Nhân Hoàng Giáng Thế', 1008,
-             'Nhân Hoàng (tướng huyền thoại) giáng thế. Sự kiện triệu hồi đặc biệt '
-             'với tỉ lệ cao hơn thường. Có phần thưởng tích lũy theo số lần triệu hồi.'),
-            ('Tần Trình Vấn Đỉnh', 1009,
-             'Thử thách chiến đấu với boss mạnh theo từng tầng. '
-             'Vượt qua mỗi tầng nhận phần thưởng, càng lên cao càng khó và thưởng tốt hơn.'),
-            ('Cầu Phúc Báu Vật', 1010,
-             'Cầu phúc để nhận báu vật hiếm. Dùng nguyên bảo hoặc vật phẩm đặc biệt '
-             'để cầu phúc, nhận phần thưởng ngẫu nhiên với giá trị lớn.'),
-            ('Thần Công Rèn Đúc', 1013,
-             'Rèn đúc thần binh — rút thăm nhận mảnh thần võ. '
-             'Có nhiều đợt với pool tướng khác nhau. Bảo đảm sau số lần quy định.'),
-        ]
-
-        for ev_name, stencil_num, ev_desc in SERVER_EVENTS:
-            dong = []
-            dong.append(['Nguồn', 'Server gửi xuống định kỳ (không có sẵn trong config)'])
-            dong.append(['Cách chơi', ev_desc])
-            dong.append(['Thời hạn', 'Thường 7 ngày (do server quyết định)'])
-            sv_items.append(dict(nhan=ev_name, ten=ev_name, dong=dong))
-
-        # Chiêu Mộ Tâm Nguyện (WishRecruit) — pool tướng server gửi
-        if WP:
-            dong_wp = []
-            dong_wp.append(['Nguồn', 'Server gửi xuống khi có sự kiện chiêu mộ'])
-            dong_wp.append(['Cách chơi',
-                'Chiêu mộ tâm nguyện — chọn tướng ưu tiên từ danh sách. '
-                'Khi triệu hồi, tướng ưu tiên có tỉ lệ cao hơn. '
-                'Mỗi đợt có danh sách tướng và quà khác nhau.'])
-            bc_wp = []
-            # Tướng ưu tiên
-            wp_rows = []
-            for r in sorted(WP, key=lambda x: int(x.get('cycle', '0'))):
-                name = _chu(r.get('name', ''))
-                camp_map = {'1': 'Ngụy', '2': 'Thục', '3': 'Ngô', '4': 'Quần'}
-                camp = camp_map.get(r.get('camp', ''), r.get('camp', ''))
-                rec = '★' if r.get('recommend') == '1' else ''
-                hero_aw = self._sk_reward(r.get('heroid', ''))
-                if name:
-                    wp_rows.append([name, camp, hero_aw or '—', rec])
-            if wp_rows:
-                bc_wp.append(['Tướng ưu tiên (%d)' % len(wp_rows),
-                              ['Tướng', 'Phe', 'Phần thưởng', ''], wp_rows])
-
-            # Quà tặng theo cấp
-            if RG:
-                rg_rows = []
-                for r in sorted(RG, key=lambda x: int(x.get('level', '0'))):
-                    name = _chu(r.get('name', ''))
-                    level = r.get('level', '')
-                    award = self._sk_reward(r.get('award', ''))
-                    money = r.get('money', '0')
-                    if name and award:
-                        rg_rows.append([name, 'Cấp %s' % level, award, '%s NB' % money if money != '0' else 'Miễn phí'])
-                if rg_rows:
-                    bc_wp.append(['Quà theo cấp (%d)' % len(rg_rows),
-                                  ['Gói', 'Cấp YC', 'Phần thưởng', 'Giá'], rg_rows])
-
-            # Thẻ tuần
-            if WK:
-                wk_rows = []
-                seen_names = set()
-                for r in sorted(WK, key=lambda x: int(x.get('id', '0'))):
-                    name = _chu(r.get('name', ''))
-                    if name in seen_names:
+                hop = False
+                for m in re.split(r'\|(?![^(]*\))', mau):
+                    hop = hop or (e.get('loai') == m[1:] if m[0] == '@' else any(re.search(m[1:], self._vpb['Item_ItemBase'][x]['name']) for x in e['ve']) if m[0] == '#' else bool(re.search(m, e['ten'], re.I)))
+                if hop and not (e.get('loai') and '@' in mau and '@' + e['loai'] not in mau and ten != 'Sự kiện khác'):
+                    dung.add(k)
+                    ds = [[_chu(self._vpb['Item_ItemBase'][x]['name']), [[self._sk_vp('98', x), 1]], '', 0, 0, _chu(self._vpb['Item_ItemBase'][x]['desc'])] for x in e['ve']]
+                    khoi = [dict(k='gioi', hinh=e.get('hinh'), lk=e.get('lk'), ten=e.get('mt', ''), mo=e.get('mo'))] if e.get('lk') else []
+                    if ds:
+                        khoi.append(dict(k='ds', ten='Vật phẩm của đợt này', nut='', nhom=[['', ds]]))
+                    if e['thu']:
+                        khoi.append(dict(k='thu', ten='Thư game gửi khi kết thúc', ds=e['thu']))
+                    D.append(dict(ten=e['ten'], dk=('Đã có trong game' if e['mo'] else 'Chưa mở trong dữ liệu game') if e.get('lk') else '', tt=max([_so(x) for x in e['ve']] or [0]), tab=[dict(ten='Đợt này', khoi=khoi, luat=[])]))
+            D.sort(key=lambda d: -d.pop('tt'))
+            chung = []
+            if muon:
+                a = next((x for x in hang(self.T, 'Activity_Activity') if x['id'] == muon), None)
+                q = self._sk_quay(muon, [muon], '')
+                if a and q:
+                    chung.append(dict(ten='Quay thử', luat=[], khoi=[dict(k='chu', chu='Bảng quay dưới đây là của sự kiện cùng loại “%s” có trong dữ liệu game. Giải và tỉ lệ của đợt đang mở do máy chủ gửi, có thể khác.' % _chu(a['Stencilname'])), q]))
+            g, thay = defaultdict(list), set()
+            for t in gois.split():
+                for r in nap.get(t, []):
+                    n = _chu(r['name'])
+                    if (n, r['rmb']) in thay or re.search(r'[\u4e00-\u9fff]', n) or n.startswith('Thưởng giao diện'):
                         continue
-                    seen_names.add(name)
-                    aw7 = r.get('award7', '')
-                    ret = self._sk_reward(r.get('return_rewards', ''))
-                    daily_parts = aw7.split('#') if aw7 else []
-                    daily_aw = self._sk_reward(daily_parts[0]) if daily_parts else ''
-                    wk_rows.append([name, '%d ngày' % len(daily_parts) if daily_parts else '7 ngày',
-                                    daily_aw + ' mỗi ngày' if daily_aw else '—',
-                                    'Hoàn trả: ' + ret if ret else '—'])
-                if wk_rows:
-                    bc_wp.append(['Thẻ tuần (%d loại)' % len(wk_rows),
-                                  ['Thẻ', 'Thời hạn', 'Thưởng', 'Hoàn trả'], wk_rows])
+                    thay.add((n, r['rmb']))
+                    g[_chu(r['functype']) or 'Khác'].append([n, self._sk_qua(r['reward']) if r['rmb'] == '0' else [], self._sk_gia(r['id'])])
+            for L in g.values():
+                L.sort(key=lambda x: _so(x[2].split()[0]))
+            if g:
+                chung.append(dict(ten='Gói nạp', luat=[], khoi=[dict(k='chu', chu='Tên và giá gói lấy từ bảng nạp của game. Ruột từng gói do máy chủ gửi nên không có ở đây.'), dict(k='ds', ten='', nut='', nhom=[[a, b] for a, b in g.items()])]))
+            r = xh.get(bxh)
+            if r:
+                moc = [x.split(':') for x in r['conditions'].split('#') if ':' in x]
+                chung.append(dict(ten='Xếp hạng', luat=[], khoi=[dict(k='chu', chu=_chu(r['name']) + '. Muốn đứng hạng dưới đây phải đạt đủ số điểm hoặc số lượt tối thiểu.'),
+                                                                  dict(k='ds', ten='', nut='', nhom=[['', [['Hạng ' + a.split('_')[0], [], 'từ ' + b] for a, b in moc]]])]))
+            if not D and not chung:
+                continue
+            mu = next((x for x in hang(self.T, 'Activity_Activity') if x['id'] == muon), None) if muon else None
+            L = self._sk_luat(luat.split())
+            o.append(dict(ten=ten, ic=self._sk_nut(ic, '2'), nen=self._sk_hinh(nen, NENCHUNG), dot=D or [dict(ten=ten, dk='', tab=[])], chung=chung, luat=L,
+                          luatghi='' if not L else 'Luật gốc của sự kiện cùng loại%s trong dữ liệu game.' % (' (%s)' % _chu(mu['Stencilname']) if mu else '')))
+        return o
 
-            # Nhiệm vụ chiêu mộ
-            if WT_wish:
-                wt_rows = []
-                for r in sorted(WT_wish, key=lambda x: int(x.get('cost', '0') or '0')):
-                    cost = r.get('cost', '')
-                    free = self._sk_reward(r.get('free', ''))
-                    if free:
-                        wt_rows.append(['%s lần' % cost, free])
-                if wt_rows:
-                    bc_wp.append(['Mốc triệu hồi (%d mốc)' % len(wt_rows),
-                                  ['Số lần triệu hồi', 'Thưởng miễn phí'], wt_rows])
-
-            sv_items.append(dict(nhan='Chiêu Mộ Tâm Nguyện', ten='Chiêu Mộ Tâm Nguyện',
-                                 dong=dong_wp, bc=bc_wp))
-
-        # GiftWish — Quà tặng sự kiện server
-        if GW:
-            dong_gw = []
-            dong_gw.append(['Nguồn', 'Server gửi kèm sự kiện Danh Tướng / Thần Ma'])
-            dong_gw.append(['Cách chơi',
-                'Chọn tướng yêu thích từ danh sách. Khi sự kiện kết thúc, '
-                'nhận mảnh tướng đã chọn. Mỗi quốc gia có danh sách riêng.'])
-            bc_gw = []
-            camp_map = {'1': 'Ngụy', '2': 'Thục', '3': 'Ngô', '4': 'Quần'}
-            for camp_id in sorted(set(r.get('country', '') for r in GW)):
-                rows = [r for r in GW if r.get('country', '') == camp_id]
-                camp_name = camp_map.get(camp_id, camp_id)
-                gw_rows = []
-                for r in rows:
-                    name = _chu(r.get('describe', ''))
-                    skill = _chu(r.get('word_dsc', ''))
-                    award = self._sk_reward(r.get('award', ''))
-                    rec = '★' if r.get('recommend') == '1' else ''
-                    if name:
-                        gw_rows.append([name, skill, award, rec])
-                if gw_rows:
-                    bc_gw.append(['%s (%d tướng)' % (camp_name, len(gw_rows)),
-                                  ['Tướng', 'Kỹ năng nổi bật', 'Phần thưởng', ''], gw_rows])
-            if bc_gw:
-                sv_items.append(dict(nhan='Quà Tặng Sự Kiện', ten='Quà Tặng Sự Kiện',
-                                     dong=dong_gw, bc=bc_gw))
-
-        if sv_items:
-            k += self.ph('Sự kiện server', self.chon(
-                '%d loại sự kiện do server gửi (hạn giờ, không có trong config tĩnh)' % len(sv_items),
-                sv_items, 0, False) | {'mo': 1})
-
-        # ═══ Tab 3: Nhiệm vụ hạn giờ ═══
+    # ── dựng trang ──
+    def _sk_build(self):
+        self._vpi, self._vpl, self._vpt = {}, [], set()
+        self._vpb = {b: {r['id']: r for r in hang(self.T, b)} for b in ('Item_ItemBase', 'Hero_HeroBase', *BANG_VP.values()) if b in self.T}
+        self._sk_nap = {r['id']: r for r in hang(self.T, 'Charge_charge')}
+        self._sk_lb = defaultdict(list)
+        for r in hang(self.T, 'Text_Instruction'):
+            self._sk_lb[r['group']].append(r)
+        self._sk_bien = defaultdict(dict)
+        for r in hang(self.T, 'General_ActivityVariables'):
+            c = list(r.values())
+            self._sk_bien[c[2]].setdefault(c[1], c[3])
+        self._sk_b = defaultdict(lambda: defaultdict(list))
+        for b, c in (('Drop_lottery', 'type'), ('Drop_card', 'type'), ('Drop_DropGroup', 'ActivityId'), ('Drop_DropGroupAwards', 'GroupId'), ('Activity_Progress', 'ActivityId'), ('Activity_SignIn', 'ActivityId'),
+                     ('Task_ActivityTask', 'sub'), ('Task_LimitTask', 'activity'), ('Task_HreoArrive', 'activityId'), ('WishRecruit_WishTask', 'activity'), ('Bonus_activityfree', 'activity'), ('WishRecruit_Week', 'activity'),
+                     ('Charge_ActivityGifts', 'activity'), ('Bonus_exchange', 'activityid'), ('Bonus_activityexchange', 'sub'), ('Ranking_activityreward', 'activity'), ('WishRecruit_GiftWish', 'activity_id'),
+                     ('WishRecruit_RoleGift', 'activity_id'), ('WishRecruit_WishRecruit', 'activity'),
+                     ('Task_RankingTask', 'sub'), ('Charge_BattlePass', 'system'), ('Task_BattlePassTask', 'type'), ('CrazyBox_BoxContent', 'activityid'), ('CrazyBox_BoxAdditionAwards', 'activityid'), ('CrazyBox_BoxIncome', 'turn'),
+                     ('WishRecruit_WishRecruitSkin', 'activity'), ('Charge_SkinGifts', 'id')):
+            for r in hang(self.T, b) if b in self.T else ():
+                self._sk_b[b][r[c]].append(r)
+        lt, wt = list(hang(self.T, 'Task_LimitTask')), list(hang(self.T, 'Task_Weeklytask'))
+        si, bp = list(hang(self.T, 'Bonus_sign_in')), list(hang(self.T, 'Charge_BattlePass'))
+        k = []
         if lt:
             by_name = defaultdict(list)
             for t in lt:
@@ -591,7 +476,7 @@ class SuKienMixin:
                     limit_items.append(dict(nhan=name, ten=name, dong=dong))
             if limit_items:
                 k += self.ph('Nhiệm vụ hạn giờ', self.chon(
-                    'Nhiệm vụ hạn giờ (%d nhóm, do server gửi mỗi 7 ngày)' % len(limit_items),
+                    'Nhiệm vụ hạn giờ (%d nhóm)' % len(limit_items),
                     limit_items, 0, False) | {'mo': 1})
 
         # ═══ Tab 4: Nhiệm vụ tuần ═══
@@ -653,22 +538,9 @@ class SuKienMixin:
                     'Chiến Lệnh / Battle Pass (%d loại)' % len(bp_items),
                     bp_items, 0, False) | {'mo': 1})
 
-        # ═══ Tab 7: Thống kê ═══
-        n_sv = len([1 for _ in SERVER_EVENTS]) + (1 if WP else 0) + (1 if GW else 0)
-        stats = [
-            ['Sự kiện cố định', '%d bộ, %d hoạt động' % (len(by_stencil), len(AA))],
-            ['Sự kiện server', '%d loại đã biết' % n_sv],
-            ['Nhiệm vụ hạn giờ', str(len(lt))],
-            ['Nhiệm vụ tuần', str(len(wt))],
-            ['Điểm danh', '%d tháng' % len(set(r.get('turn', '') for r in si))],
-            ['Battle Pass', str(len(bp))],
-            ['Pool Chiêu Mộ', '%d tướng' % len(WR)],
-        ]
-        k += self.ph('Thống kê', self.bang(
-            'Thống kê sự kiện', ['Mục', 'Số lượng'], stats,
-            'Sự kiện cố định = trong config client. '
-            'Sự kiện server = do server gửi định kỳ, không có trong config tĩnh.'))
-
-        self._tn('sukien', 'Sự Kiện', 'Toàn đội', 20, k, H,
-                 '%d bộ cố định + %d loại server' % (len(by_stencil), n_sv),
-                 'Hướng dẫn tất cả sự kiện — cách chơi, phần thưởng, pool tướng.')
+        co = self._sk_co_dinh()
+        mc = self._sk_may_chu(co)
+        self._tn('sukien', 'Sự Kiện', 'Toàn đội', 20, k, [], '%d sự kiện cố định, %d nhóm sự kiện máy chủ' % (len(co), len(mc)), 'Sự kiện dựng lại như trong game: luật, quà, bảng quay, gói.')
+        self.the['tn:sukien']['gl'] = dict(vp=self._vpl, nhom=[['Sự kiện cố định', co], ['Sự kiện máy chủ gửi', mc]])
+        if self._vpt:
+            print('Sự kiện: chưa tra được tên', sorted(self._vpt)[:20], flush=True)

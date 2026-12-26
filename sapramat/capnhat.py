@@ -16,7 +16,7 @@ import mohinh
 import phathien
 import tailieu
 
-GOI = ('Config', 'comBundle', 'Spine', 'Music', 'YaoLing', 'JadeSeal')
+GOI = ('Config', 'comBundle', 'Spine', 'Music', 'YaoLing', 'JadeSeal', 'Activity', 'ActivityLocal')
 TT = kho.DL + '/trangthai.json'
 SO = kho.DL + '/so.json'
 TRANG = kho.DL + '/trang.json'
@@ -111,6 +111,19 @@ SAO = {q: ['kh', n] for q, n in (('1', 'Item/equip/star/TY_dxingxing_01'), ('2',
                                  ('l1', 'Hero/SpriteFrame/GouYu/dgouyu_1'), ('l2', 'Hero/SpriteFrame/GouYu/dgouyu_2'), ('h1', 'Hero/SpriteFrame/GouYu/dgouyu_3'), ('h2', 'Hero/SpriteFrame/GouYu/dgouyu_4'), ('h3', 'Hero/SpriteFrame/GouYu/dgouyu_6'))}
 VO = dict(sao=SAO, khung=KHUNG, nenbac=NENBAC, nenbv=NENBV, nenphe=NENPHE, huy=HUY)
 CAT = {'beauty_hun_daqiao_bscs': 0.305}                                  # tranh trang phục này có dải trang trí thừa phía trên
+
+
+def doi_gl(g, f):
+    """Cho mọi hình của màn hình giả lập sự kiện đi qua f; trả về g."""
+    for v in g['vp']:
+        v[1] = f(v[1])
+    for _, L in g['nhom']:
+        for e in L:
+            for x in [e] + e['dot'] + [q for d in e['dot'] for t in d['tab'] for q in t['khoi']]:
+                for n in ('ic', 'nen', 'bn', 'hinh'):
+                    if x.get(n):
+                        x[n] = f(x[n])
+    return g
 
 
 def lay_tep(k, can):
@@ -325,6 +338,8 @@ def cap_nhat(k=None, goc=None, ngay=None, ngay_goc=None, bat_buoc=False):
     def can_co(L):
         o = []
         for t in L:
+            if t.get('gl'):
+                doi_gl(t['gl'], lambda x: (o.append(x) if x else None, x)[1])
             for t in [t] + t.get('skin', []):
                 o += [x['f'] for x in t['hinh']] + [['hc', x['f'][1]] for x in t['hinh'] if x['f'][0] == 'sp'] + [g['f'] for g in t['giong'] if g['f']] + [q['icon'] for q in t['kynang'] if q['icon']] + [a for q in t['kynang'] for a in q.get('anh', []) if a] + list(t.get('vt', {}).values()) + list(t.get('htt', {}).values()) + ([t['nen']] if t.get('nen') else [])
         return o
@@ -366,6 +381,8 @@ def cap_nhat(k=None, goc=None, ngay=None, ngay_goc=None, bat_buoc=False):
                         x_[v_] = {n: F(f) for n, f in x_[v_].items() if F(f)}
                 if x_.get('nen'):
                     x_['nen'] = F(x_['nen'])
+            if t.get('gl'):
+                doi_gl(t['gl'], F)
             t.update(dau=dau[t['khoa']], mo=vua.get(t['khoa']) if t['hien'] else None)
             L.append(t)
         kho.ghi(TRANG, json.dumps(dict(ngay=ngay_ban, ban=h, tao=int(time.time()), nen=F(['tex', NEN]), vo={a: {q: F(f) for q, f in b.items() if F(f)} for a, b in VO.items()}, loai=[list(x) for x in phathien.LOAI], menu=[[g, n, [[m, x] for m, x, _ in L]] for g, n, L in phathien.MENU], the=L, ve=ve_[dau_ve:], lich_su=ls[:60],

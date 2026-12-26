@@ -31,6 +31,8 @@ def ra(ten, gia_tri):
 def tep_dung(d):
     o = {d.get('nen')} | {f for v in d['vo'].values() for f in v.values()} | {x['f'] for x in d['le']}
     for t in d['the']:
+        if t.get('gl'):
+            capnhat.doi_gl(t['gl'], lambda x: (o.add(x), x)[1])
         for x in [t] + t.get('skin', []):
             o |= {h['f'] for h in x['hinh'] + x['giong']} | {h['hc'] + d_ for h in x['hinh'] if h.get('hc') for d_ in ('.bin', '.webp')} | {q['icon'] for q in x['kynang']} | {a for q in x['kynang'] for a in q.get('anh', [])} | set(x.get('vt', {}).values()) | set(x.get('htt', {}).values()) | {x.get('nen')}
     return o - {None}
