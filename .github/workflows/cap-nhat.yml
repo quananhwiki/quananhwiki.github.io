@@ -10,7 +10,7 @@ on:
         default: false
   push:
     branches: [main]
-    paths-ignore: ['sapramat/du_lieu/**', 'README.md']
+    paths-ignore: ['sapramat/du_lieu/**', 'README.md', 'sapramat/gom.kin', 'thu_game.py', '.github/workflows/thu-game.yml']
 permissions:
   contents: write
   pages: write

@@ -1,0 +1,20 @@
+name: Thử vào game
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: vao-game
+jobs:
+  thu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - run: pip install -q cryptography==51.0.1 websockets==17.4 protobuf==7.36.2
+      - run: python thu_game.py
+        env:
+          PHIEN_GAME: ${{ secrets.PHIEN_GAME }}
