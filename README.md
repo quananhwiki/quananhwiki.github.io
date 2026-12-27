@@ -20,3 +20,13 @@ pip install -r requirements.txt
 python dung.py --luon-dung
 python -m http.server -d _site
 ```
+
+## Sự kiện máy chủ gửi
+
+GitHub không tự lấy được phần này. Trên máy có ứng dụng, lịch Windows "QuanAnhWiki gom su kien" chạy 3 ngày một lần:
+
+```
+py -X utf8 tu_gom.py <thư mục ứng dụng>
+```
+
+Script gom sự kiện mới, dựng lại, khoá rồi đẩy lên. Nhật ký ở `sapramat/du_lieu/tu_gom.log`.
