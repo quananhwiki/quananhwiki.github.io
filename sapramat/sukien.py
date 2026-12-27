@@ -6,6 +6,7 @@ Chữ hiện trên trang chỉ lấy từ bảng của game. Điều game không
 import re
 from collections import defaultdict
 from kho import hang
+from maychu import MayChuMixin
 
 A, L_ = 'Activity:', 'ActivityLocal:'
 BN = '/Texture/MainCityBanner/huodong_'
@@ -31,15 +32,17 @@ MAYCHU = [
     ('Bí Bảo Ngọc Tỷ', '24', A + 'ActivityJadeSeal/_ResStatic/Texture/lingtai_bj (1)', '', '1200001', '234 235 236 237', 'Rút Thưởng Ngọc Tỷ|Bí Bảo Ngọc Tỷ', ''),
     ('Huyền Thoại Băng Tuyết', '1002_2', A + 'LTH_Winter/_ResStatic/Texture/nuandongduobao_bj', '10004', '325001', '179', 'Đông Ấm Kỳ Mộng|May Mắn', ''),
     ('Sách Khởi Kỳ Mưu', '1019_1', A + 'QiMou/_ResStatic/Texture/ceqiqimou_liyu_mohubg', '10034', '', '', 'Sách Khởi', ''),
-    ('Nhân Hoàng Vô Song', '200034', A + 'ActivityEmperor/_ResStatic/Texture/yxxl_bg', '10039 82', '', '', 'Nhân Hoàng', ''),
+    ('Nhân Hoàng Giáng Thế', '200034_1', A + 'ActivityEmperor/_ResStatic/Texture/yxxl_bg', '10039 82', '', '', 'Nhân Hoàng', ''),
     ('Thần Công Đoán Dã', '25', A + 'ActivityJadeSeal_ShenGong/_ResStatic/Texture/shengong_bg', '10015', '1500001', '247 248 249 250', 'Thần Công Đoán', ''),
     ('Khổng Minh Cầu Nguyện', '1004', A + 'KongMingPray/_ResStatic/Texture/kmqy_qiyuan_bg', '10010', '', '', 'Khổng Minh Kỳ Nguyện|Khổng Minh Cầu Nguyện|Cầu Phúc Báu Vật', ''),
     ('Tàng Phẩm Bí Cảnh', '1011_1', A + 'AntiqueMJ/_ResStatic/TexTure/cangpinmj_bg', '10017', '', '188', 'Tàng Phẩm|WorldCup', ''),
     ('Giang Hồ Bách Thị', '1030_1', A + 'JiangHu/_ResStatic/Texture/jhbs_bj', '10021 10022', '', '', 'Giang Hồ|Phường Thị|Tào Vận', ''),
-    ('Hoạt Động 3 Ngày', '1151', A + 'BJZB/_ResStatic/Texture/bjzb_bg', '10018 10019 10020', '', '', 'Binh Gia|Bát Trận|Bí Hạp', ''),
+    ('Binh Gia Chí Bảo', '1151', A + 'BJZB/_ResStatic/Texture/bjzb_bg', '10018', '', '', 'Binh Gia', ''),
+    ('Bát Trận Huyền Đồ', '1151', A + 'BaZhenTu/_ResStatic/Texture/bazhenxt_bg', '10019', '', '', 'Bát Trận', ''),
+    ('Bí Hạp Tỏa Sáng', '1151', A + 'BaoWu/_ResStatic/Texture/bwqf_bg', '10020', '', '', 'Bí Hạp', ''),
     ('Lễ Hội Mùa Xuân', '1006_1', A + 'ActivityNewYear/ActivityNewYearOne/TexTure/xinchun_BJ2', '10012 10013 10014', '', '', 'Mùa Xuân|Xuân Mới|Hàng Tết|Trừ Họa|Niên Thú|Tân Xuân|Lễ kỷ niệm nửa năm|Gói Bánh|Tưng Bừng|Cầu Phúc Mùa Thu|Trung Thu|Ngày Lễ', ''),
     ('Mừng Sinh Nhật', '1020_1', A + 'Anniversary/_ResStatic/Texture/yizhounian_bg', '10035 10036 10037 10038', '', '', 'Sinh Nhật', ''),
-    ('Mừng Giáng Sinh', '1007_1', A + 'ActivityNewYear_Christmas/Main/_ResStatic/Texture/SD_BJ1', '', '', '', 'Giáng Sinh', ''),
+    ('Mừng Giáng Sinh', '1006_5', A + 'ActivityNewYear_Christmas/ActivityNewYearOne/Texture/xinchun_BJ2_Christmas', '', '', '', 'Giáng Sinh', ''),
     ('Vấn Đỉnh Hành Trình Mới', '1040_1', A + 'Anniversary/_ResStatic/Texture/znqd_BJ1', '10041 10045', '', '', 'Vấn Đỉnh|Học Phủ|Tụ Bảo|Thiên Thu|Quế Nguyệt|Văn Thao', '126'),
     ('Đại Lễ 1.5', '1006_2', A + 'ActivityNewYear_DuanWu/Main/Texture/xinchun_BJ2_DuanWu', '', '', '', 'Đoan Ngọ|1\\.5|Quân Cơ|Kho Báu Xa Cơ|Anh Hùng Thiếu Niên|Mây Ngàn', ''),
     ('Phong Vân Tế Hội', '1017', A + 'JointService/_ResStatic/Texture/hefu_bg', '10016', '', '', 'Phong Vân', ''),
@@ -48,7 +51,7 @@ MAYCHU = [
     ('Sự Kiện Trang Phục', '18', L_ + 'QunYingXianLi/_ResStatic/Texture/qunyingjiyu_bg', '10001 20001', '', '', 'Trang Phục', ''),
     ('Sự kiện khác', '2', NENCHUNG, '', '', '', '.', ''),
 ]
-BANG_VP = {'6': 'Item_HeroPieces', '8': 'equip_Equip', '9': 'Item_BeastPieces', '19': 'Item_WarpathPieces', '26': 'TigerPendant_TigerPendant', '52': 'Item_WraithsPieces'}
+BANG_VP = {'6': 'Item_HeroPieces', '8': 'equip_Equip', '9': 'Item_BeastPieces', '19': 'Item_WarpathPieces', '26': 'TigerPendant_TigerPendant', '52': 'Item_WraithsPieces', '58': 'Item_StratagemPieces', '76': 'EmperorSeal_seal', '82': 'Emperor_Emperor'}
 
 
 def _chu(s):
@@ -65,7 +68,20 @@ def _so(s, m=0):
         return m
 
 
-class SuKienMixin:
+# nền riêng của đợt, theo tên võ tướng, thần thú hoặc yêu linh của đợt đó
+NENDOT = [(a, A + b) for a, b in (
+    ('Tôn Quyền', 'EidolonHero_SunQuan/_ResStatic/Texture/lingsunquan_bg'), ('Vương Nguyên Cơ', 'EidolonHero_WangYuanJi/_ResStatic/Texture/wyj_lxmr_bg'), ('Trương Phi', 'EidolonHero_ZhangFei/_ResStatic/Texture/mzf_bg'),
+    ('Mã Vân Lộc', 'WuSheng_MaYunLu/_ResStatic/Texture/mayunlu_bg'), ('Tư Mã Ý', 'WuSheng_SiMaYi/_ResStatic/Texture/simayi_bj'), ('Gia Cát Lượng', 'WuSheng_ZhuGeLiang/_ResStatic/Texture/shenzhuge_bg'), ('Tần Mục', 'MuShenJi/_ResStatic/Texture/mushen_bg1'),
+    ('Cửu Sắc Lộc', 'TotemNew_JiuSeLu/_ResStatic/Texture/jiuselu_beijing'), ('Lục Ngô', 'TotemNew_LuWu/_ResStatic/Texture/luwu_tanxian_bg'), ('Ma Viên', 'TotemNew_MoYuan/_ResStatic/Texture/shenshou_moyuan_tanxianbg'),
+    ('Niên Thú', 'TotemNew_NianShou/_ResStatic/Texture/jiuselu_taizibg'), ('Thao Thiết', 'TotemNew_TaoTie/_ResStatic/Texture/luwu_tanxian_bg'), ('Tỳ Hưu', 'Totem_PiXiu/_ResStatic/Texture/shenshou_pipiu_tanxianbg'),
+    ('Thụy Lân', 'Totem_RuiLin/_ResStatic/Texture/shenshou_she_zhbg'), ('Tương Liễu', 'Totem_XiangLiu/_ResStatic/Texture/xiangliu_bg'), ('Quỳ Ngưu', 'Totem/_ResStatic/Texture/shenshou_niu_tanxianbg'), ('Tất Phương', 'TotemNew/_ResStatic/Texture/bifangzhaohuan_bg'),
+    ('Mị Hồ|Mị Cốt', 'ActivityMengPo_MeiHu/_ResStatic/Texture/meihu_bg'))]
+
+
+class SuKienMixin(MayChuMixin):
+
+    def _sk_hang(self, b):
+        return hang(self.T, b) if b in self.T else ()
 
     def sk_su_kien(self):
         try:
@@ -110,7 +126,7 @@ class SuKienMixin:
             r = (self._vpb[BANG_VP[loai]].get(ma) if loai in BANG_VP else None) or self._vpb['Item_ItemBase'].get(ma) or next((b[ma] for b in self._vpb.values() if ma in b), None)
             if r:
                 ten, ic = _chu(r['name']), r.get('icon') or ma
-                if loai in ('6', '9', '52') and not ten.startswith('Mảnh'):
+                if loai in ('6', '9', '52', '58', '82') and not ten.startswith('Mảnh'):
                     ten = 'Mảnh ' + ten
                 hinh = self._sk_hinh('Item/ItemIcon/item_icon_' + ic, 'Item/ItemIcon/item_icon_' + ma, *['Hero/HeroHead/hero_head_' + x for x in ((ic, ma) if loai == '6' else ())])
                 self._vpl.append([ten, hinh, _so(r.get('show_quality') or r.get('quality'), 1)])
@@ -323,7 +339,43 @@ class SuKienMixin:
             g[''].append([_chu(r['describe']) + (' · ' + _chu(r['word_dsc']) if _chu(r['word_dsc']) else ''), q, ''])
         ds('Chọn quà tâm nguyện', 'Chọn', g.items())
         ds('Gói Chúa Công', 'Mua', [['', [[_chu(r['name']), self._sk_qua(r['award']), self._sk_gia(r['pay_id']), 0, _so(r['limit'])] for r in lay('WishRecruit_RoleGift', a)]]])
+        self._sk_them(a, ds)
         return o
+
+    def _sk_theo(self, b, c):
+        """Các dòng của bảng `b` chia theo cột `c`, nhớ lại để khỏi đọc nhiều lần."""
+        n = self.__dict__.setdefault('_sk_nho', {})
+        if (b, c) not in n:
+            g = n[b, c] = defaultdict(list)
+            for r in self._sk_hang(b):
+                g[r.get(c) or ''].append(r)
+        return n[b, c]
+
+    def _sk_them(self, a, ds):
+        """Các bảng ít gặp: đua nạp, mốc sát thương, đổi điểm, chém hoa quả, tỉ lệ rương, nhiệm vụ tập kết."""
+        g = defaultdict(list)
+        for r in self._sk_theo('Ranking_Charge', 'activityid')[a]:
+            m = r['rank_ap'].split('_')
+            g['Ngày ' + r['day']].append(['Hạng ' + (m[0] if m[0] == m[-1] else '–'.join(m)), self._sk_qua(r['award']), ''])
+        ds('Xếp hạng nạp', '', g.items())
+        g = defaultdict(list)
+        for r in self._sk_theo('Task_ValkyrieTask', 'activityid')[a]:
+            m = [format(_so(x), ',').replace(',', '.') for x in r['cost'].split('_')]
+            g['Vòng ' + r['round'] if _so(r.get('round')) else ''].append(['%s: %s' % (_chu(r['des']), ' – '.join(m)), self._sk_qua(r['awards']), ''])
+        ds('Thưởng theo sát thương', 'Nhận', g.items())
+        ds('Mốc đổi thưởng', 'Nhận', [['', [['Đủ ' + self._sk_reward(r['task_lev']), self._sk_qua(r['award']), ''] for r in self._sk_theo('Task_Luckyawards', 'activity_mapping')[a]]]])
+        ds('Điểm từng loại', '', [['', [[_chu(r['awards_name']), [], ('+' if _so(r['awards']) >= 0 else '') + r['awards'] + ' điểm'] for r in self._sk_theo('Drop_fruitninja', 'type')[a] if _so(r['awards'])]]])
+        for b in ('CrazyBox_EquipProbability', 'CrazyBox_JadeProbability'):
+            L = self._sk_theo(b, 'activityid')[a]
+            ds('Tỉ lệ mở rương', '', [['Rương cấp %d' % i, [[_chu(r['name']), [], r['lev%d' % i].replace('.', ',') + '%'] for r in L if r.get('lev%d' % i) not in (None, '', '0')]] for i in range(1, 21)])
+        b = {'407003': 'Task_ReviewsTask', '407004': 'Task_GreatSoldier', '407005': 'Task_MythicalAnimals'}.get(a)
+        if b:
+            g, nhan = defaultdict(list), {}
+            for r in self._sk_hang(b):
+                n = _chu(r.get('desc') or r['name'])
+                nhan.setdefault(r['type'], re.sub(r'\d[\d.]*', 'N', n, count=1))
+                g[nhan[r['type']]].append([n, self._sk_qua(r.get('task_reward') or r.get('award')), ''])
+            ds('Nhiệm vụ', 'Nhận', g.items())
 
     def _sk_dk(self, r):
         mo = {'3': 'Mở ngày thứ %s của server', '4': 'Sự kiện lặp lại, mốc mở %s', '5': 'Hằng tháng, từ ngày %s'}.get(r['OpenType'], 'Mốc mở %s') % r['OpenTime']
@@ -356,7 +408,7 @@ class SuKienMixin:
                     if r['Stencil'] == '16':                                  # luật Võ Thánh chia sẵn năm phần theo đúng thứ tự năm thẻ
                         luat = self._sk_luat(['147'])[_so(r['Entrance']) - 1:_so(r['Entrance'])]
                     tab.append(dict(ten=_chu(r['ActivityName']), slogan=_chu(r['Slogan']), luat=luat, khoi=self._sk_khoi(r['id'], d)))
-                D.append(dict(ten='Đợt %d' % (i + 1), dk=self._sk_dk(r0), tab=tab,
+                D.append(dict(ten='Đợt %d' % (i + 1), dk=self._sk_dk(r0), ma=[r['id'] for r in L], tab=tab,
                               nen=self._sk_hinh(NENTEN.get(ten), NENSK.get(mau), NENCHUNG), bn=self._sk_hinh(*[g + BN + 'banner' + x for x in [r['id'] for r in L] for g in (A + '_Common', L_ + 'Common')])))
             o.append(dict(ten=ten, ic=self._sk_nut(mau, {'3': '1003_1', '4': '1002_1', '6': '1002_3', '8': '1013_5', '9': '1003_2', '15': '10', '16': '1003_1', '17': '2', '29': '14', '50': '10', '51': '11', '52': '12', '53': '13', '54': '14'}.get(mau, '2')), dot=D))
         return o
@@ -541,6 +593,7 @@ class SuKienMixin:
         co = self._sk_co_dinh()
         mc = self._sk_may_chu(co)
         self._tn('sukien', 'Sự Kiện', 'Toàn đội', 20, k, [], '%d sự kiện cố định, %d nhóm sự kiện máy chủ' % (len(co), len(mc)), 'Sự kiện dựng lại như trong game: luật, quà, bảng quay, gói.')
-        self.the['tn:sukien']['gl'] = dict(vp=self._vpl, nhom=[['Sự kiện cố định', co], ['Sự kiện máy chủ gửi', mc]])
+        may = self._mt_build(NENDOT)
+        self.the['tn:sukien']['gl'] = dict(vp=self._vpl, may=may, nhom=[['Sự kiện cố định', co], ['Sự kiện máy chủ gửi', mc]])
         if self._vpt:
             print('Sự kiện: chưa tra được tên', sorted(self._vpt)[:20], flush=True)

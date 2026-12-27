@@ -117,6 +117,8 @@ def doi_gl(g, f):
     """Cho mọi hình của màn hình giả lập sự kiện đi qua f; trả về g."""
     for v in g['vp']:
         v[1] = f(v[1])
+    for v in g.get('may', ()):
+        v[1] = f(v[1])
     for _, L in g['nhom']:
         for e in L:
             for x in [e] + e['dot'] + [q for d in e['dot'] for t in d['tab'] for q in t['khoi']]:

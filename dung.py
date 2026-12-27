@@ -70,6 +70,27 @@ def ma_hoa(d, khoa):
     return chung.encrypt(k, padding.OAEP(padding.MGF1(h), h, None)) + iv + AESGCM(k).encrypt(iv, gzip.compress(json.dumps(d, ensure_ascii=False, separators=(',', ':')).encode('utf-8')), None)
 
 
+MAYK = GOC + '/sapramat/may.kin'
+
+
+def khoa_may(khoa):
+    """Sự kiện máy chủ gửi: máy có bản chưa khoá thì khoá lại khi nội dung đổi; trả về dấu của tệp đã khoá."""
+    nguon, vet = kho.DL + '/may_dung.json', kho.DL + '/may_vet.txt'
+    if os.path.exists(nguon):
+        with open(nguon, 'rb') as f:
+            b = f.read()
+        h = hashlib.md5(b).hexdigest()
+        cu = open(vet, encoding='utf-8').read() if os.path.exists(vet) else ''
+        if cu != h or not os.path.exists(MAYK):
+            with open(MAYK, 'wb') as f:
+                f.write(ma_hoa(json.loads(b), khoa))
+            kho.ghi(vet, h)
+    if not os.path.exists(MAYK):
+        return ''
+    with open(MAYK, 'rb') as f:
+        return hashlib.md5(f.read()).hexdigest()[:8]
+
+
 def dung_site(d, html, khoa):
     shutil.rmtree(SITE, ignore_errors=True)
     os.makedirs(SITE + '/media')
@@ -82,6 +103,8 @@ def dung_site(d, html, khoa):
             os.remove(capnhat.MEDIA + '/' + f)
     shutil.copyfile(SPJS, SITE + '/spine.js')
     kho.ghi(SITE + '/index.html', html)
+    if os.path.exists(MAYK):
+        shutil.copyfile(MAYK, SITE + '/may.kin')
     with open(SITE + '/trang.kin', 'wb') as f:
         f.write(ma_hoa(d, khoa))
     kho.ghi(SITE + '/phien.json', json.dumps({'tao': d['tao']}))
@@ -109,7 +132,7 @@ def main():
     if not khoa:
         raise SystemExit('Thiếu khoa.json: không đăng trang khi chưa có mật khẩu.')
     assert '/*DU_LIEU*/' in html
-    html = html.replace('/*DU_LIEU*/', 'window.ONLINE=%s;window.SPV="%s";' % (json.dumps({k: v for k, v in khoa.items() if k != 'chung'}), hashlib.md5(open(SPJS, 'rb').read()).hexdigest()[:8]), 1)
+    html = html.replace('/*DU_LIEU*/', 'window.ONLINE=%s;window.SPV="%s";window.MAYV="%s";' % (json.dumps({k: v for k, v in khoa.items() if k != 'chung'}), hashlib.md5(open(SPJS, 'rb').read()).hexdigest()[:8], khoa_may(khoa)), 1)
     moi = dict(trang=dau(d), web=hashlib.md5(html.encode('utf-8')).hexdigest())
     doi = any(dang.get(k) != v for k, v in moi.items()) or '--luon-dung' in sys.argv
     if doi:
