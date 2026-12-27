@@ -128,13 +128,18 @@ class SuKienMixin(MayChuMixin):
                 ten, ic = _chu(r['name']), r.get('icon') or ma
                 if loai in ('6', '9', '52', '58', '82') and not ten.startswith('Mảnh'):
                     ten = 'Mảnh ' + ten
+                if loai in ('13', '14') and not ten.startswith('Khung'):       # một bộ trang phục có khung avatar, khung chat cùng tên
+                    ten = ('Khung avatar ' if loai == '13' else 'Khung chat ') + ten
                 hinh = self._sk_hinh('Item/ItemIcon/item_icon_' + ic, 'Item/ItemIcon/item_icon_' + ma, *['Hero/HeroHead/hero_head_' + x for x in ((ic, ma) if loai == '6' else ())])
+                if not hinh:                                                     # khung và trang phục: hình ghi ở bảng trang phục của game
+                    t = next((x for x in self._sk_theo('Dress_Dress', 'id')[ma] + self._sk_theo('Dress_Role_skin', 'id')[ma]), {})
+                    hinh = self._sk_hinh(*['Item/ItemIcon/item_icon_' + x for x in (t.get('icon'),) if x], *['Hero/HeroHead/hero_head_' + x for x in (t.get('headIcon'), t.get('headIcon_m'), t.get('head_m')) if x])
                 self._vpl.append([ten, hinh, _so(r.get('show_quality') or r.get('quality'), 1)])
         if not r:
             r = next((x for L in self._sk_b['WishRecruit_WishRecruit'].values() for x in L if x['heroid'].startswith(loai + ':' + ma + ':')), None)
             if not r:
                 self._vpt.add(':'.join(k))
-            self._vpl.append([_chu(r['name']) if r else 'Vật phẩm mã ' + ma, self._sk_hinh('Item/ItemIcon/item_icon_' + ma, *['JadeSeal:' + x.split(':', 1)[-1] for x in self.anh if r and x.endswith('_' + r['hero'])]), 5 if r else 0])
+            self._vpl.append([_chu(r['name']) if r else 'Khung avatar mới' if loai == '13' else 'Vật phẩm mã ' + ma, self._sk_hinh('Item/ItemIcon/item_icon_' + ma, *['JadeSeal:' + x.split(':', 1)[-1] for x in self.anh if r and x.endswith('_' + r['hero'])]), 5 if r else 0])
         v = self._vpl[-1]
         if not v[1]:                                                          # mượn hình của trang cùng tên trong wiki (cẩm nang, thần thú...)
             if not hasattr(self, '_sk_ten'):
