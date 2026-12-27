@@ -378,7 +378,12 @@ class MayChuMixin:
                     n, s = ' '.join(self._mt_dong(t['name'])), str(t.get('cost'))
                     if n and s in n:
                         self._mt_mau.setdefault(str(t['type']), n.replace(s, '{n}', 1))
-            dot = [self._mt_dot(e) for e in kq['sk'].values()]
+            dot = []
+            for a, e in kq['sk'].items():
+                try:
+                    dot.append(self._mt_dot(e))
+                except (KeyError, IndexError, TypeError, ValueError, AttributeError) as x:      # một đợt gửi kiểu lạ không được làm hỏng cả trang
+                    print('::warning::Chưa dựng được sự kiện %s (%s).' % (a, type(x).__name__))
             for (_, ma), i in self._vpi.items():
                 if ma in TENMOI:
                     self._vpl[i][0] = TENMOI[ma]

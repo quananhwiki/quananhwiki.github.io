@@ -15,6 +15,7 @@ import capnhat  # noqa: E402
 import kho  # noqa: E402
 import tailieu  # noqa: E402
 
+MOI = kho.DL + '/may_moi.txt'                                             # vừa gom được sự kiện máy chủ mới: phải dựng lại
 DANG, HONG, SITE = kho.DL + '/dang.json', kho.DL + '/hong/hong.json', os.path.join(GOC, '_site')
 SPJS = GOC + '/sapramat/web/spine.js'
 THIEU_TOI_DA = 20                                                         # thiếu nhiều tệp hơn mức này thì giữ trang cũ
@@ -51,7 +52,7 @@ def cap_nhat(dang):
     if not tailieu.lay().get('muc'):
         raise RuntimeError('Không đọc được tài liệu nguồn phụ.')
     d = kho.doc(capnhat.TRANG)
-    capnhat.cap_nhat(bat_buoc=not d or dau(d) != dang.get('trang') or bool(thieu(d)))
+    capnhat.cap_nhat(bat_buoc=not d or os.path.exists(MOI) or dau(d) != dang.get('trang') or bool(thieu(d)))
     d = kho.doc(capnhat.TRANG)
     n = max(len(thieu(d)), d['thieu'])
     if n > THIEU_TOI_DA:
@@ -139,6 +140,8 @@ def main():
         dung_site(d, html, khoa)
     # "nhip" đổi mỗi tháng để kho luôn có hoạt động: GitHub tắt lịch hẹn của kho im lặng quá 60 ngày
     kho.ghi(DANG, json.dumps(dict(moi, nhip=time.strftime('%Y-%m')), indent=1) + '\n')
+    if os.path.exists(MOI):
+        os.remove(MOI)
     ra('doi', 'true' if doi else 'false')
     return 0
 

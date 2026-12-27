@@ -11,6 +11,8 @@ import re
 import sys
 import time
 
+from may_goc import them_lich
+
 DL = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'du_lieu')
 RA = DL + '/may.json'
 MANH = 'ApSpringFestival'                                                 # sự kiện gửi rời từng mảnh
@@ -32,21 +34,18 @@ def gom(goc):
         ma = str(ma or x.get('no') or x.get('business_id') or '')
         x = {a: b for a, b in x.items() if a != '_t'}
         e = sk.setdefault(ho + ':' + ma, dict(ho=ho, ma=ma, cfg={}))
-        if len(json.dumps(x)) >= len(json.dumps(e['cfg'])):
+        if len(json.dumps(x)) > len(json.dumps(e['cfg'])):
             e['cfg'] = x
 
     def ngay(ho, ma, tu, den):
         e = sk.get('%s:%s' % (ho, ma))
-        if e and tu:
+        if e and tu and not e.get('den'):                                 # ngày đã biết đủ thì giữ, khỏi đổi qua lại giữa các nguồn
             e['tu'] = tu
             if den:
                 e['den'] = den
 
     def mo(ma, tu, den):
-        L = lich.setdefault(str(ma), [])
-        if [tu, den] not in L:
-            L.append([tu, den])
-            L.sort()
+        them_lich(lich.setdefault(str(ma), []), tu, den)
     cho = []
     for f in sorted(glob.glob(goc + '/user/captures/*.jsonl')):
         for l in open(f, encoding='utf-8', errors='replace'):
@@ -76,8 +75,9 @@ def gom(goc):
     for n, x in (doc(goc + '/user/su_kien.json') or {}).items():
         if n != '_t' and n != MANH:
             them(n, x)
-    if manh:
-        them(MANH, manh, next((m for h, m, _, _ in cho if h == MANH and m), ''))
+    mm = next((m for h, m, _, _ in cho if h == MANH and m), '')
+    if manh and mm:                                                       # chưa biết mã đợt thì bỏ, lần sau lấy lại
+        them(MANH, manh, mm)
     for h, m, tu, den in cho:
         for k in [k for k in sk if k.split(':')[0] == h and (not m or k.endswith(':' + m))]:
             ngay(h, k.split(':')[1], tu, den)

@@ -51,6 +51,13 @@ jobs:
           path: sapramat/du_lieu/hong
           key: hong-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: hong-
+      - name: Vào game nghe sự kiện máy chủ gửi
+        id: gom
+        if: github.event_name != 'push'
+        continue-on-error: true
+        run: python thu_game.py gom
+        env:
+          PHIEN_GAME: ${{ secrets.PHIEN_GAME }}
       - name: Xem game có gì mới
         id: dung
         run: python dung.py ${{ inputs.luon_dung && '--luon-dung' || '' }}
@@ -92,8 +99,14 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add sapramat/du_lieu
+          if [ '${{ steps.dung.outputs.doi }}' = true ]; then git add sapramat/may.kin sapramat/may_anh.json sapramat/may_goc.kin; fi
           if ! git diff --cached --quiet; then
             git commit -m "Cập nhật dữ liệu $(date +%Y-%m-%d)"
             git pull --rebase origin "$GITHUB_REF_NAME"
             git push origin "HEAD:$GITHUB_REF_NAME"
           fi
+      - name: Báo khi không vào được game
+        if: steps.gom.outcome == 'failure'
+        run: |
+          echo '::error::Chưa vào được game để lấy sự kiện. Nếu mã phiên hết hạn: chạy lay_phien.bat rồi cập nhật mục bí mật PHIEN_GAME.'
+          exit 1

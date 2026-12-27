@@ -34,7 +34,7 @@ def bao(viec, dang=True, loi=''):
 def ma_nguon():
     h = hashlib.md5()
     for f in sorted(glob.glob(kho.GOC + '/*.py')) + [kho.GOC + '/tuthe.js', kho.GOC + '/web/spine.js', kho.GOC + '/ten_rieng.json']:
-        if os.path.basename(f) not in ('maychu.py', 'xuat.py', 'dong_goi.py', 'dat_mat_khau.py'):
+        if os.path.basename(f) not in ('xuat.py', 'dong_goi.py', 'dat_mat_khau.py'):
             h.update(open(f, 'rb').read())
     return h.hexdigest()[:8]
 

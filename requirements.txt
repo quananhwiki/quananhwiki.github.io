@@ -2,3 +2,5 @@ numpy==2.5.3
 pillow==12.3.0
 cryptography==51.0.1
 astc-encoder-py==0.1.12
+websockets==17.4
+protobuf==7.36.2

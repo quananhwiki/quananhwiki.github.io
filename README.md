@@ -23,10 +23,6 @@ python -m http.server -d _site
 
 ## Sự kiện máy chủ gửi
 
-GitHub không tự lấy được phần này. Trên máy có ứng dụng, lịch Windows "QuanAnhWiki gom su kien" chạy 3 ngày một lần:
-
-```
-py -X utf8 tu_gom.py <thư mục ứng dụng>
-```
-
-Script gom sự kiện mới, dựng lại, khoá rồi đẩy lên. Nhật ký ở `sapramat/du_lieu/tu_gom.log`.
+- GitHub tự vào game bằng một nick phụ trong lịch 3 ngày một lần (`thu_game.py gom`), nghe sự kiện rồi thoát. Cần mục bí mật `PHIEN_GAME`; hết hạn thì lượt chạy báo đỏ, chạy `lay_phien.bat` trên máy để lấy mã mới.
+- Máy có ứng dụng chạy thêm `tu_gom.py` theo lịch Windows "QuanAnhWiki gom su kien". Nhật ký ở `sapramat/du_lieu/tu_gom.log`.
+- Hai bên ghép chung qua `sapramat/may_goc.kin` (đã khoá).

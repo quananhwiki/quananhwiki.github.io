@@ -2,9 +2,10 @@
 """Lịch Windows trên máy có ứng dụng gọi tệp này: gom sự kiện máy chủ mới, dựng lại rồi đẩy lên mạng. Không có gì mới thì thôi.
 
 Chạy: py -X utf8 tu_gom.py <thư mục ứng dụng>. Nhật ký: sapramat/du_lieu/tu_gom.log.
-Chỉ đẩy hai tệp may.kin (đã khoá) và may_anh.json; đang có tệp khác sửa dở trong kho thì dừng, lần sau thử lại.
+GitHub cũng tự gom bằng nick phụ (thu_game.py); hai bên ghép chung qua may_goc.kin.
+Chỉ đẩy may.kin, may_goc.kin (đã khoá) và may_anh.json; đang có tệp khác sửa dở trong kho thì dừng, lần sau thử lại.
 """
-import hashlib
+import json
 import os
 import subprocess
 import sys
@@ -12,8 +13,12 @@ import time
 
 GOC = os.path.dirname(os.path.abspath(__file__))
 DL = os.path.join(GOC, 'sapramat', 'du_lieu')
-NHAT_KY, MOC = os.path.join(DL, 'tu_gom.log'), os.path.join(DL, 'may_dang.txt')
-DAY = ['sapramat/may.kin', 'sapramat/may_anh.json']
+sys.path.insert(0, os.path.join(GOC, 'sapramat'))
+import gom_may  # noqa: E402
+import may_goc  # noqa: E402
+
+NHAT_KY = os.path.join(DL, 'tu_gom.log')
+DAY = ['sapramat/may.kin', 'sapramat/may_anh.json', 'sapramat/may_goc.kin']
 SINH = ['sapramat/du_lieu/dang.json', 'sapramat/du_lieu/so.json', 'sapramat/du_lieu/kho.json']      # lần dựng nào cũng ghi lại, GitHub giữ bản chuẩn
 MT = dict(os.environ, PYTHONUTF8='1', GIT_TERMINAL_PROMPT='0', GCM_INTERACTIVE='never')
 
@@ -53,11 +58,6 @@ def keo():
 def main(ung_dung):
     if not os.path.isfile(ung_dung + '/user/su_kien.json'):
         raise RuntimeError('Không thấy dữ liệu sự kiện của ứng dụng.')
-    chay(sys.executable, '-X', 'utf8', 'sapramat/gom_may.py', ung_dung)
-    with open(DL + '/may.json', 'rb') as f:
-        moi = hashlib.md5(f.read()).hexdigest()
-    if os.path.exists(MOC) and open(MOC, encoding='utf-8').read() == moi:
-        return 'Không có sự kiện mới.'
     if git('branch', '--show-current').strip() != 'main':
         raise RuntimeError('Kho không ở nhánh main.')
     git('fetch', '-q', 'origin')
@@ -67,18 +67,28 @@ def main(ung_dung):
     git('checkout', 'HEAD', '--', *SINH)
     if not sua_do():
         keo()
+    with open(DL + '/gom/gom.khoa', 'rb') as f:
+        khoa = f.read()
+    cu = may_goc.mo(khoa)
+    with open(gom_may.RA, 'w', encoding='utf-8') as f:
+        json.dump(may_goc.tron(may_goc.mo(khoa), gom_may.doc(gom_may.RA) or dict(sk={}, lich={})), f, ensure_ascii=False)
+    moi = gom_may.gom(ung_dung)
+    if moi == cu and not sua_do() and git('rev-list', '--count', 'origin/main..HEAD').strip() == '0':
+        return 'Không có sự kiện mới.'
+    with open(DL + '/may_moi.txt', 'w') as f:
+        f.write('1')
     kq = chay(sys.executable, '-X', 'utf8', 'dung.py', '--luon-dung', cho=2400)
     if 'doi=true' not in kq:
         raise RuntimeError('Dựng không xong: ' + kq.strip()[-600:])
     git('checkout', 'HEAD', '--', *SINH)
+    if moi != cu:
+        may_goc.ghi(moi, khoa)
     co = [x for x in sua_do() if x in DAY]
     if co:
         git('commit', '-q', '-m', 'Sự kiện máy chủ gửi: gom tự động ' + time.strftime('%Y-%m-%d'), '--', *co)
         keo()
     if git('rev-list', '--count', 'origin/main..HEAD').strip() != '0':     # kể cả lần trước ghi rồi mà chưa đẩy được
         git('push', '-q', 'origin', 'HEAD:main')
-    with open(MOC, 'w', encoding='utf-8') as f:
-        f.write(moi)
     return 'Đã đẩy sự kiện mới lên mạng.' if co else 'Có mốc mới nhưng trang không đổi.'
 
 
