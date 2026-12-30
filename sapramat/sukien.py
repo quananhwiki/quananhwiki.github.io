@@ -457,7 +457,7 @@ class SuKienMixin(MayChuMixin):
                         khoi.append(dict(k='ds', ten='Vật phẩm của đợt này', nut='', nhom=[['', ds]]))
                     if e['thu']:
                         khoi.append(dict(k='thu', ten='Thư game gửi khi kết thúc', ds=e['thu']))
-                    D.append(dict(ten=e['ten'], dk=('Đã có trong game' if e['mo'] else 'Chưa mở trong dữ liệu game') if e.get('lk') else '', tt=max([_so(x) for x in e['ve']] or [0]), tab=[dict(ten='Đợt này', khoi=khoi, luat=[])]))
+                    D.append(dict(ten=e['ten'], dk=('Chưa có ngày mở sự kiện' if e['mo'] else 'Chưa mở trong dữ liệu game') if e.get('lk') else '', tt=max([_so(x) for x in e['ve']] or [0]), tab=[dict(ten='Đợt này', khoi=khoi, luat=[])]))
             D.sort(key=lambda d: -d.pop('tt'))
             chung = []
             if muon:
