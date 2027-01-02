@@ -6,11 +6,12 @@ Wiki do người chơi Tam Quốc Quần Anh lập: tướng, trang phục, Cổ
 
 ## Cách trang tự cập nhật
 
-GitHub chạy `dung.py` mỗi giờ: đọc tệp dữ liệu công khai của game, so với lần trước, có gì mới thì dựng lại trang và đăng. Không cần đăng nhập game, không cần AI.
+2h sáng mỗi ngày GitHub quét sự kiện, 3 ngày một lần quét thêm phiên bản game (`dung.py`): đọc tệp dữ liệu công khai của game, so với lần trước, có gì mới thì dựng lại trang và đăng. Không cần đăng nhập game, không cần AI.
 
 - `sapramat/`: đọc dữ liệu, vẽ mô hình, ghép từng món.
 - `sapramat/ten_rieng.json`: tên và hình bổ sung cho món game chưa đặt tên. Khi game có tên thật, trang tự dùng tên của game.
 - `sapramat/web/index.html`: giao diện.
+- Trước khi đăng, mọi hình được mở thử (`soat_tep`): hỏng hoặc trống thì lấy lại, vẫn hỏng thì bỏ trống. Hình tạm mà game dùng chung cho hàng loạt món cũng bị bỏ.
 - `sapramat/du_lieu/so.json`: lịch sử thay đổi. Đừng xoá.
 
 ## Chạy trên máy
@@ -23,6 +24,7 @@ python -m http.server -d _site
 
 ## Sự kiện máy chủ gửi
 
-- GitHub tự vào game bằng một nick phụ trong lịch 3 ngày một lần (`thu_game.py gom`), nghe sự kiện rồi thoát. Cần mục bí mật `PHIEN_GAME`; hết hạn thì lượt chạy báo đỏ, chạy `lay_phien.bat` trên máy để lấy mã mới.
+- GitHub tự vào game bằng một nick phụ mỗi ngày (`thu_game.py gom`), nghe sự kiện rồi thoát. Cần mục bí mật `PHIEN_GAME`; hết hạn thì lượt chạy báo đỏ, chạy `lay_phien.bat` trên máy để lấy mã mới.
 - Máy có ứng dụng chạy thêm `tu_gom.py` theo lịch Windows "QuanAnhWiki gom su kien". Nhật ký ở `sapramat/du_lieu/tu_gom.log`.
+- Quét ngay: bấm nút trên wiki rồi **Run workflow**, hoặc trên máy chạy `tu_gom.py <thư mục ứng dụng> --ngay`.
 - Hai bên ghép chung qua `sapramat/may_goc.kin` (đã khoá).

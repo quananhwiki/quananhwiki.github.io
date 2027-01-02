@@ -238,6 +238,50 @@ def lay_tep(k, can):
     return ra, loi
 
 
+def anh_hong(ten):
+    """Lý do một tệp hình không dùng được, None là hình lành."""
+    from PIL import Image
+    try:
+        with Image.open(MEDIA + '/' + ten) as im:
+            im.load()
+            a = im.convert('RGBA').getchannel('A')
+    except Exception as e:
+        return 'không mở được (%s)' % type(e).__name__
+    return 'hình trống' if min(a.size) < 8 or a.getextrema()[1] < 40 else None
+
+
+def soat_tep(ra):
+    """Mở thử mọi hình sắp đăng: tệp hỏng hoặc trống thì xoá và bỏ khỏi danh sách; trả về các khoá bị bỏ."""
+    def mot(x):
+        khoa, ten = x
+        for t in (ten + '.webp',) if khoa.startswith('hc:') else (ten,) if ten.endswith('.webp') else ():
+            ly = anh_hong(t)
+            if ly:
+                return khoa, t, ly
+    with ThreadPoolExecutor(6) as ex:
+        hong = [x for x in ex.map(mot, list(ra.items())) if x]
+    for khoa, t, _ in hong:
+        ra.pop(khoa)
+        if os.path.exists(MEDIA + '/' + t):
+            os.remove(MEDIA + '/' + t)
+    return hong
+
+
+def lay_chuan(k, can):
+    """lay_tep rồi soát từng hình; hình hỏng được lấy lại một lần, vẫn hỏng thì coi như thiếu để không đăng hình sai."""
+    ra, loi = lay_tep(k, can)
+    hong = soat_tep(ra)
+    if hong:
+        lai = {x[0] for x in hong}
+        for p in {kho.DL + '/goc'}:                                       # tệp gốc tải về có thể chính là tệp hỏng
+            shutil.rmtree(p, ignore_errors=True)
+        r2, l2 = lay_tep(k, [x for x in can if ':'.join(x) in lai])
+        hong = soat_tep(r2)
+        ra.update(r2)
+        loi += l2 + ['%s: %s' % (x[0], x[2]) for x in hong]
+    return ra, loi
+
+
 # ---- so sánh
 def vet_the(t):
     return dict(ten=t['ten'], nhan=t['nhan'], kn=hashlib.md5(json.dumps([[q['loai'], q['ten'], [b[1] for b in q['bac']]] for q in t['kynang'] if not q.get('tl')], ensure_ascii=False).encode()).hexdigest()[:10],
@@ -395,7 +439,7 @@ def cap_nhat(k=None, goc=None, ngay=None, ngay_goc=None, bat_buoc=False):
     for L in ([f for b in VO.values() for f in b.values()] + can_co(uu) + le + [['tex', NEN]], can_co([t for t in ds if t not in uu])):
         L = [list(x) for x in dict.fromkeys(tuple(x) for x in L) if ':'.join(x) not in m]
         bao('Đang tải %d hình và giọng nói' % len(L))
-        m2, l2 = lay_tep(k, L)
+        m2, l2 = lay_chuan(k, L)
         m.update(m2)
         loi += l2
         ghi_trang(m, loi)

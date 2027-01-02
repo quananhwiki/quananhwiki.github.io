@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Lịch Windows trên máy có ứng dụng gọi tệp này: gom sự kiện máy chủ mới, dựng lại rồi đẩy lên mạng. Không có gì mới thì thôi.
 
-Chạy: py -X utf8 tu_gom.py <thư mục ứng dụng>. Nhật ký: sapramat/du_lieu/tu_gom.log.
+Chạy: py -X utf8 tu_gom.py <thư mục ứng dụng> [--ngay]. Có --ngay (nút Quét ngay): dù không có sự kiện mới vẫn gọi GitHub xem game có phiên bản mới. Nhật ký: sapramat/du_lieu/tu_gom.log.
 GitHub cũng tự gom bằng nick phụ (thu_game.py); hai bên ghép chung qua may_goc.kin.
 Chỉ đẩy may.kin, may_goc.kin (đã khoá) và may_anh.json; đang có tệp khác sửa dở trong kho thì dừng, lần sau thử lại.
 """
@@ -18,7 +18,8 @@ import gom_may  # noqa: E402
 import may_goc  # noqa: E402
 
 NHAT_KY = os.path.join(DL, 'tu_gom.log')
-DAY = ['sapramat/may.kin', 'sapramat/may_anh.json', 'sapramat/may_goc.kin']
+QUET = 'sapramat/quet.txt'                                                # đổi tệp này rồi đẩy lên là GitHub quét phiên bản ngay
+DAY = ['sapramat/may.kin', 'sapramat/may_anh.json', 'sapramat/may_goc.kin', QUET]
 SINH = ['sapramat/du_lieu/dang.json', 'sapramat/du_lieu/so.json', 'sapramat/du_lieu/kho.json']      # lần dựng nào cũng ghi lại, GitHub giữ bản chuẩn
 MT = dict(os.environ, PYTHONUTF8='1', GIT_TERMINAL_PROMPT='0', GCM_INTERACTIVE='never')
 
@@ -92,9 +93,22 @@ def main(ung_dung):
     return 'Đã đẩy sự kiện mới lên mạng.' if co else 'Có mốc mới nhưng trang không đổi.'
 
 
+def goi_github():
+    with open(os.path.join(GOC, QUET), 'w', encoding='utf-8', newline='\n') as f:
+        f.write(time.strftime('%Y-%m-%d %H:%M:%S\n'))
+    git('add', QUET)
+    git('commit', '-q', '-m', 'Quét ngay ' + time.strftime('%Y-%m-%d %H:%M'), '--', QUET)
+    keo()
+    git('push', '-q', 'origin', 'HEAD:main')
+    return 'Đã gọi GitHub quét phiên bản mới.'
+
+
 if __name__ == '__main__':
     try:
-        ghi(main(sys.argv[1]))
+        kq = main(sys.argv[1])
+        ghi(kq)
+        if '--ngay' in sys.argv:
+            ghi('Đã gọi GitHub quét phiên bản mới.' if kq.startswith('Đã đẩy') else goi_github())
     except Exception as e:
         ghi('LỖI: ' + (str(e) or repr(e)))
         sys.exit(1)

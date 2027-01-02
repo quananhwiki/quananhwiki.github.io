@@ -4,7 +4,7 @@
 Chữ hiện trên trang chỉ lấy từ bảng của game. Điều game không lưu (đợt nào đang mở, ruột gói của sự kiện do máy chủ gửi) thì ghi là không có, không đoán.
 """
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from kho import hang
 from maychu import MayChuMixin
 
@@ -130,7 +130,12 @@ class SuKienMixin(MayChuMixin):
                     ten = 'Mảnh ' + ten
                 if loai in ('13', '14') and not ten.startswith('Khung'):       # một bộ trang phục có khung avatar, khung chat cùng tên
                     ten = ('Khung avatar ' if loai == '13' else 'Khung chat ') + ten
-                hinh = self._sk_hinh(*['Hero/HeroHead/hero_head_' + ma] * (loai == '6'), 'Item/ItemIcon/item_icon_' + ic, 'Item/ItemIcon/item_icon_' + ma)   # mảnh tướng: game ghi chung một hình Mã Lương, chân dung đúng nằm theo mã
+                if loai in BANG_VP and ic != ma:                                 # game điền tạm một hình cho hàng loạt món (91 mảnh tướng cùng ghi hình Mã Lương): bỏ, thà trống còn hơn sai hình
+                    if loai not in self._vpc:
+                        self._vpc[loai] = Counter(x.get('icon') for x in self._vpb[BANG_VP[loai]].values())
+                    if self._vpc[loai][ic] >= 10:
+                        ic = ma
+                hinh = self._sk_hinh(*['Hero/HeroHead/hero_head_' + ma] * (loai == '6'), 'Item/ItemIcon/item_icon_' + ic, 'Item/ItemIcon/item_icon_' + ma)
                 if not hinh:                                                     # khung và trang phục: hình ghi ở bảng trang phục của game
                     t = next((x for x in self._sk_theo('Dress_Dress', 'id')[ma] + self._sk_theo('Dress_Role_skin', 'id')[ma]), {})
                     hinh = self._sk_hinh(*['Item/ItemIcon/item_icon_' + x for x in (t.get('icon'),) if x], *['Hero/HeroHead/hero_head_' + x for x in (t.get('headIcon'), t.get('headIcon_m'), t.get('head_m')) if x])
@@ -492,7 +497,7 @@ class SuKienMixin(MayChuMixin):
 
     # ── dựng trang ──
     def _sk_build(self):
-        self._vpi, self._vpl, self._vpt = {}, [], set()
+        self._vpi, self._vpl, self._vpt, self._vpc = {}, [], set(), {}
         self._vpb = {b: {r['id']: r for r in hang(self.T, b)} for b in ('Item_ItemBase', 'Hero_HeroBase', *BANG_VP.values()) if b in self.T}
         self._sk_nap = {r['id']: r for r in hang(self.T, 'Charge_charge')}
         self._sk_lb = defaultdict(list)

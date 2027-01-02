@@ -1,9 +1,14 @@
 name: Cập nhật wiki
 on:
   schedule:
-    - cron: '0 19 */3 * *'
+    - cron: '0 19 * * *'                # 2h sáng: sự kiện quét mỗi ngày, phiên bản game 3 ngày một lần (bước Chọn việc)
   workflow_dispatch:
     inputs:
+      quet:
+        description: Quét gì
+        type: choice
+        options: [Cả hai, Chỉ sự kiện, Chỉ phiên bản]
+        default: Cả hai
       luon_dung:
         description: Dựng và đăng lại dù không có gì mới
         type: boolean
@@ -51,15 +56,31 @@ jobs:
           path: sapramat/du_lieu/hong
           key: hong-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: hong-
+      - name: Chọn việc cho lượt này
+        id: viec
+        run: |
+          sk=true; pb=true
+          case '${{ github.event_name }}' in
+            push) sk=false ;;
+            schedule)
+              [ $(( ($(date +%s) - 68400) / 86400 % 3 )) = 2 ] || pb=false
+              if grep -q '"tu"' sapramat/du_lieu/hong/hong.json 2>/dev/null; then pb=true; fi ;;    # lần quét trước hỏng thì hôm nay quét lại
+            *)
+              [ '${{ inputs.quet }}' != 'Chỉ sự kiện' ] || pb=false
+              [ '${{ inputs.quet }}' != 'Chỉ phiên bản' ] || sk=false ;;
+          esac
+          echo "su_kien=$sk" >> "$GITHUB_OUTPUT"; echo "phien_ban=$pb" >> "$GITHUB_OUTPUT"
+          echo "Sự kiện: $sk, phiên bản: $pb"
       - name: Vào game nghe sự kiện máy chủ gửi
         id: gom
-        if: github.event_name != 'push'
+        if: steps.viec.outputs.su_kien == 'true'
         continue-on-error: true
         run: python thu_game.py gom
         env:
           PHIEN_GAME: ${{ secrets.PHIEN_GAME }}
       - name: Xem game có gì mới
         id: dung
+        if: steps.viec.outputs.phien_ban == 'true' || inputs.luon_dung || hashFiles('sapramat/du_lieu/may_moi.txt') != ''
         run: python dung.py ${{ inputs.luon_dung && '--luon-dung' || '' }}
       - name: Nhớ lúc bắt đầu hỏng
         if: always() && steps.dung.outputs.luu_hong == 'true'
@@ -109,4 +130,4 @@ jobs:
         if: steps.gom.outcome == 'failure'
         run: |
           echo '::error::Chưa vào được game để lấy sự kiện. Nếu mã phiên hết hạn: chạy lay_phien.bat rồi cập nhật mục bí mật PHIEN_GAME.'
-          exit 1
+          [ '${{ github.event_name }}' = schedule ] && [ '${{ steps.viec.outputs.phien_ban }}' = false ] || exit 1    # ngày thường chỉ ghi cảnh báo, 3 ngày mới báo đỏ một lần
