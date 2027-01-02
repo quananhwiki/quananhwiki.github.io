@@ -35,6 +35,8 @@ jobs:
       PYTHONUTF8: '1'
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}        # bản mới nhất, không phải bản lúc bấm: hai lượt sát nhau khỏi giẫm lên nhật ký của nhau
       - uses: actions/setup-python@v7
         with:
           python-version: '3.14'
