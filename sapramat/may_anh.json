@@ -29,6 +29,10 @@
 ],
 [
 "tex",
+"Activity:EidolonHero/_ResStatic/Texture/cc_beijing"
+],
+[
+"tex",
 "Activity:EidolonHero_ZhangFei/_ResStatic/Texture/mzf_bg"
 ],
 [
@@ -426,6 +430,14 @@
 [
 "tex",
 "Item/ItemIcon/item_icon_101236"
+],
+[
+"tex",
+"Item/ItemIcon/item_icon_101242"
+],
+[
+"tex",
+"Item/ItemIcon/item_icon_101243"
 ],
 [
 "tex",
