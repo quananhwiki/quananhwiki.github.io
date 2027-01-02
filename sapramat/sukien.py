@@ -130,7 +130,7 @@ class SuKienMixin(MayChuMixin):
                     ten = 'Mảnh ' + ten
                 if loai in ('13', '14') and not ten.startswith('Khung'):       # một bộ trang phục có khung avatar, khung chat cùng tên
                     ten = ('Khung avatar ' if loai == '13' else 'Khung chat ') + ten
-                hinh = self._sk_hinh('Item/ItemIcon/item_icon_' + ic, 'Item/ItemIcon/item_icon_' + ma, *['Hero/HeroHead/hero_head_' + x for x in ((ic, ma) if loai == '6' else ())])
+                hinh = self._sk_hinh(*['Hero/HeroHead/hero_head_' + ma] * (loai == '6'), 'Item/ItemIcon/item_icon_' + ic, 'Item/ItemIcon/item_icon_' + ma)   # mảnh tướng: game ghi chung một hình Mã Lương, chân dung đúng nằm theo mã
                 if not hinh:                                                     # khung và trang phục: hình ghi ở bảng trang phục của game
                     t = next((x for x in self._sk_theo('Dress_Dress', 'id')[ma] + self._sk_theo('Dress_Role_skin', 'id')[ma]), {})
                     hinh = self._sk_hinh(*['Item/ItemIcon/item_icon_' + x for x in (t.get('icon'),) if x], *['Hero/HeroHead/hero_head_' + x for x in (t.get('headIcon'), t.get('headIcon_m'), t.get('head_m')) if x])
